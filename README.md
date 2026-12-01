@@ -1,5 +1,10 @@
 # Borrowed Models & Synthetic Pre-Training: Efficient Alternatives to Domain-Specific Foundation Models
 
+[![arXiv](https://img.shields.io/badge/arXiv-2611.36663-b31b1b.svg)](https://arxiv.org/abs/2611.36663)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+**Jianhao Wu** [![ORCID](https://img.shields.io/badge/ORCID-0009--0000--7431--7885-A6CE39?logo=orcid&logoColor=white)](https://orcid.org/0009-0000-7431-7885) (UW–Madison) · **Vinicius Mikuni** [![ORCID](https://img.shields.io/badge/ORCID-0000--0002--1579--2421-A6CE39?logo=orcid&logoColor=white)](https://orcid.org/0000-0002-1579-2421) (Nagoya University) · **Benjamin Nachman** [![ORCID](https://img.shields.io/badge/ORCID-0000--0003--1024--0932-A6CE39?logo=orcid&logoColor=white)](https://orcid.org/0000-0003-1024-0932) (Stanford University & SLAC) · **Mariel Pettee** [![ORCID](https://img.shields.io/badge/ORCID-0000--0001--9208--3218-A6CE39?logo=orcid&logoColor=white)](https://orcid.org/0000-0001-9208-3218) (UW–Madison)
+
 Astrophysicists cannot always find suitable in-domain foundation models to accelerate their model training. Then there can be two ways: **to borrow** foundation models from other physics domains like high energy physics, or **to pre-train light-weighted** foundation models with synthetic datasets like geometry shapes.
 
 Can both ways work (at least better than from scratch)? Which one should be our preference? We answered these two questions by a simple stellar stream benchmark task in astrophysics: using the final spatial positions of stars, to infer the initial progenitor mass of the stellar stream.
@@ -189,4 +194,18 @@ python ../src/visualization.py --input_raw ../raw_data/prog_mass_reg_dataset_100
 cd /path/to/Stream_Transfer_Learning
 cd visualization
 python ../src/visualization.py --input_raw ../raw_data/prog_mass_reg_dataset_10000.h5 --plot_stream_beauty --beauty_mw_potential --beauty_planes xy
+```
+
+## Citation
+
+```bibtex
+@misc{wu2026borrowedmodelssynthetic,
+      title={Borrowed Models \& Synthetic Pre-Training: Efficient Alternatives to Domain-Specific Foundation Models},
+      author={Jianhao Wu and Vinicius Mikuni and Benjamin Nachman and Mariel Pettee},
+      year={2026},
+      eprint={2611.36663},
+      archivePrefix={arXiv},
+      primaryClass={cs.LG},
+      url={https://arxiv.org/abs/2611.36663},
+}
 ```
