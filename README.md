@@ -10,7 +10,7 @@ Astrophysicists cannot always find suitable in-domain foundation models to accel
 Can both ways work (at least better than from scratch)? Which one should be our preference? We answered these two questions by a simple stellar stream benchmark task in astrophysics: using the final spatial positions of stars, to infer the initial progenitor mass of the stellar stream.
 
 <p align="center">
-  <img src="visualization/stream_beauty_idx0.png" width="700"
+  <img src="figures/stream_beauty_idx0.png" width="700"
 alt="2D projection of a stellar stream within Milky Way potential">
   <br>
   <em>2D projection of a stellar stream within Milky Way potential</em>
@@ -185,14 +185,14 @@ python src/proxy_gallery.py --input_raw raw_data/prog_mass_reg_dataset_10000.h5
 - The progenitor mass vs stream eigenvalues
 ```
 cd /path/to/Stream_Transfer_Learning
-cd visualization
+cd figures
 python ../src/visualization.py --input_raw ../raw_data/prog_mass_reg_dataset_10000.h5 --plot_scaling
 ```
 
 - The rendering image for one single stream inside MW
 ```
 cd /path/to/Stream_Transfer_Learning
-cd visualization
+cd figures
 python ../src/visualization.py --input_raw ../raw_data/prog_mass_reg_dataset_10000.h5 --plot_stream_beauty --beauty_mw_potential --beauty_planes xy
 ```
 

@@ -687,7 +687,7 @@ def parse_args():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--input_raw', required=True,
                     help='Raw HDF5 with Cartesian_data and pid, for the stream column, e.g. raw_data/prog_mass_reg_dataset_10000.h5.')
-    ap.add_argument('--output_dir', default='proxy_gallery')
+    ap.add_argument('--output_dir', default='figures')
     ap.add_argument('--num_particles', type=int, default=4000)
     ap.add_argument('--seed', type=int, default=0)
     ap.add_argument('--rotated', action=argparse.BooleanOptionalAction, default=True,

@@ -35,7 +35,7 @@ split.
 - **matplotlib is pinned `<3.11`.** 3.11 added the `axes3d.depthshade_minalpha` rcParam
   (default 0.3), which multiplies into the alpha already set on the 3D proxy point
   clouds and visibly washes them out. Do not relax this pin without regenerating and
-  visually checking `proxy_gallery/`.
+  visually checking `figures/gallery_combined.png`.
 - **Reading PDFs**: for text extraction (e.g. `pypdf`) use NERSC's shared read-only
   `base` env (`module load conda && source activate base`). For rendering PDF pages to
   images (`pdftoppm`/poppler) use the user-owned `pdftools` env.
@@ -92,8 +92,8 @@ e.g. `prog_mass_3d_x_y_z_300/omnilearned_scratch/run_0/`.
   deterministic, so repacking unchanged results gives a byte-identical file. **Whenever
   results change, rerun the script and commit the archive with the code**; each new
   version adds a full copy to the git history, so repack only when results have settled.
-- Tracked top-level dirs: `src/`, `scripts/`, `evaluation/`, `visualization/`,
-  `proxy_gallery/`. Raw data (`raw_data*/`) and all
+- Tracked top-level dirs: `src/`, `scripts/`, `evaluation/`, `figures/` (the paper's
+  non-result figures). Raw data (`raw_data*/`) and all
   model weights (`*.pt`, `*.pth`, `*.h5`) are **never** committed. The one exception is
   `raw_data/FIRE_LatteELVIS_SMHM`, the 5-line stellar-mass–halo-mass table that
   [src/raw_data_generation.py](src/raw_data_generation.py) reads from its working
@@ -546,7 +546,7 @@ Conventions inside [src/build_results_table.py](src/build_results_table.py):
   back with the size's `target_stats.npz`) and raises if any run has none.
 
 [src/proxy_gallery.py](src/proxy_gallery.py) writes only the paper's figure,
-`proxy_gallery/gallery_combined.{png,pdf}`, with
+`figures/gallery_combined.{png,pdf}` (its `--output_dir` default), with
 `--input_raw raw_data/prog_mass_reg_dataset_10000.h5` (required). The per-proxy galleries
 and `gallery_eigen` it used to write were dropped with their code, as the paper uses none of
 them. Vocabulary there is **"target"**, never "label" — this is regression, and the repo
