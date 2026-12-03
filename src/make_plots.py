@@ -58,7 +58,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--labels", type=Path, default=REPO_ROOT / "evaluation/prog_mass_labels_10000_test_smhm_fixed.npy",
                    help="test-split labels of the 10k dataset, for Var(y_test) (default: %(default)s)")
-    p.add_argument("--output", type=Path, default=REPO_ROOT / "figures/reproduction_fig1.png",
+    p.add_argument("--output", type=Path, default=REPO_ROOT / "figures/fig1.png",
                    help="PNG path; the PDF goes next to it (default: %(default)s)")
     args = p.parse_args()
 
