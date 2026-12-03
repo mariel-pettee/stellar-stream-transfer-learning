@@ -41,7 +41,7 @@ _PRETTY_MODEL_NAMES = {
     'proxy_box':             'Box',
     'proxy_bounded_ellipsoid': 'Bounded Ellipsoid',
     'proxy_gaussian_ellipsoid': 'Gaussian Ellipsoid',
-    # The names of the same three proxies in results_archive.tar.gz and the paper's CSV.
+    # The names of the same three proxies in paper_runs.tar.gz and the paper's CSV.
     'proxy_box_a':           'Box',
     'proxy_bounded_ellipsoid_a': 'Bounded Ellipsoid',
     'proxy_gaussian_ellipsoid_sigmax': 'Gaussian Ellipsoid',

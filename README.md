@@ -156,12 +156,12 @@ The DL models would evaluate their models on the shared test set just after the 
 
 ### The main $R^2$ comparison figure
 
-Only the $R^2$ figure can be generated without downloading additional datasets! See [reproduce_main_figure.ipynb](evaluation/reproduce_main_figure.ipynb) for quick generation and interactive view!
+Only the $R^2$ figure can be generated without downloading additional datasets! See [reproduce_main_figure.ipynb](reproduce_results/reproduce_main_figure.ipynb) for quick generation and interactive view!
 
 Before running the ipynb, please extract the results archive file:
 ```
 cd /path/to/Stream_Transfer_Learning
-tar -xzf results_archive.tar.gz
+tar -xzf paper_runs.tar.gz
 ```
 
 ### Gallery for geometry datasets

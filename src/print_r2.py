@@ -9,7 +9,7 @@
 
 MODEL is the on-disk folder name; RUNS defaults to the figure's runs at that SIZE (_FIGURE_RUNS: 0-9 at 40 and 100, 0-2 at 300 and 1000; 0 for eigenvalue_regression and average).
 Each run needs its shared-test evaluation and bootstrap; a missing file is an error, not a skipped run.
---task picks the runs (prog_mass_ or subhalo_<target_columns>_<size>/) and that task's evaluation/<task>_labels_10000_test.npy.
+--task picks the runs (prog_mass_ or subhalo_<target_columns>_<size>/) and that task's reproduce_results/<task>_labels_10000_test.npy.
 --compact prints only the summary, one line per model (N = training streams, 3/5 of SIZE; readable model names), with the same numbers.
 --sort_r2 then orders each N's lines by mean R2, highest first, instead of the command order.
 
@@ -88,9 +88,9 @@ _TASK_TARGETS = {
 # The scratch runner's default epochs, spelled out in its --compact name (as each lr sweep's default lr is, from build_results_table.LR_SWEEPS) so it compares with the _ep<N> variants.
 _SCRATCH_DEFAULT_EPOCHS = "100"
 
-# The runs (seeds) of the figure and table at each size; must match `indices` in evaluation/reproduce_main_figure.ipynb.
+# The runs (seeds) of the figure and table at each size; must match `indices` in reproduce_results/reproduce_main_figure.ipynb.
 _FIGURE_RUNS = {40: range(10), 100: range(10), 300: range(3), 1000: range(3)}
-# --table: the columns and rows of the appendix table (evaluation/reproduce_main_figure.ipynb), the rows as (folder, name) in table order.
+# --table: the columns and rows of the appendix table (reproduce_results/reproduce_main_figure.ipynb), the rows as (folder, name) in table order.
 _TABLE_SIZES = tuple(_FIGURE_RUNS)
 def _sweep_rows(base):
     """Gives the --table rows of one lr sweep.
@@ -331,7 +331,7 @@ def main():
     if args.sort_r2 and not args.compact:
         parser.error("--sort_r2 needs --compact")
 
-    labels_npy = REPO_ROOT / "evaluation" / f"{args.task}_labels_{EVAL_DATASET_SIZE}_test.npy"
+    labels_npy = REPO_ROOT / "reproduce_results" / f"{args.task}_labels_{EVAL_DATASET_SIZE}_test.npy"
     var = compute_test_label_variance_from_labels(str(labels_npy))
     if args.table:
         print_table(args.target_columns, var, args.task)

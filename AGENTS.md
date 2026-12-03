@@ -88,17 +88,16 @@ runs in `runs/<dataset>/<model>/run_<seed_idx>/`, e.g.
 - `.gitignore` ignores `runs/` and the contents of `data/` wholesale: data, checkpoints
   and per-run results are not tracked as files. The
   per-run results the figure notebook needs are tracked instead as one archive,
-  `results_archive.tar.gz` at the repo root (about 16 MB), with the same folder layout,
-  so `tar -xzf results_archive.tar.gz` at the repo root puts them in place. Being in git,
+  `paper_runs.tar.gz` at the repo root (about 16 MB), with the same folder layout,
+  so `tar -xzf paper_runs.tar.gz` at the repo root puts them in place. Being in git,
   it always matches the notebook of the same commit.
-  [scripts/make_results_archive.sh](scripts/make_results_archive.sh) builds it from the
-  four downstream sizes: every run's `.csv`, `.npz`, `.json` and `invocation.txt`, plus
-  each size's `data/processed/<dataset>/streams/target_stats.npz` and `input_stats.npz`. Checkpoints (about
-  25 GB), training data, per-run plots, logs and the subhalo task stay out. The archive is
-  deterministic, so repacking unchanged results gives a byte-identical file. **Whenever
-  results change, rerun the script and commit the archive with the code**; each new
-  version adds a full copy to the git history, so repack only when results have settled.
-- Tracked top-level dirs: `src/`, `scripts/`, `evaluation/`, `figures/` (every
+  The archive holds the paper's runs at the four downstream sizes: every run's `.csv`,
+  `.npz`, `.json` and `invocation.txt`, plus each size's
+  `data/processed/<dataset>/streams/target_stats.npz` and `input_stats.npz`. Checkpoints
+  (about 25 GB), training data, per-run plots, logs and the subhalo task are not included.
+  **The archive is fixed: do not repack it from the current `runs/`**, which can hold
+  other runs (such as the SMHM-fixed reproduction) under the same folder names.
+- Tracked top-level dirs: `src/`, `scripts/`, `reproduce_results/`, `figures/` (every
   figure of the paper). Data lives in `data/`: the simulated streams in `data/raw/streams/`,
   each raw synthetic proxy in `data/raw/<proxy>/`, and `data/processed/` (empty for now). Data and all
   model weights (`*.pt`, `*.pth`, `*.h5`) are **never** committed; `.gitignore` ignores
@@ -338,7 +337,7 @@ branch + argparse choices), [src/proxy_gallery.py](src/proxy_gallery.py) (a `ren
 [scripts/omnilearned_summary.sh](scripts/omnilearned_summary.sh),
 [scripts/compute_bootstrap_shared_test_all.sh](scripts/compute_bootstrap_shared_test_all.sh),
 [scripts/eval_shared_test10000.sh](scripts/eval_shared_test10000.sh),
-[evaluation/reproduce_main_figure.ipynb](evaluation/reproduce_main_figure.ipynb) (model list)
+[reproduce_results/reproduce_main_figure.ipynb](reproduce_results/reproduce_main_figure.ipynb) (model list)
 and [src/print_r2.py](src/print_r2.py) (`_TABLE_MODELS`).
 
 **Forgetting any of the `target_models` lists is silent** — the model is simply skipped
@@ -459,7 +458,7 @@ before `sbatch`.
    So the `Best Val MSE` column of the step-4 CSV is the real validation loss on each run's
    own split. **Step 4 reads only `bootstrap.csv`**, so a run without one is silently left
    out of the figure.
-4. [evaluation/reproduce_main_figure.ipynb](evaluation/reproduce_main_figure.ipynb)
+4. [reproduce_results/reproduce_main_figure.ipynb](reproduce_results/reproduce_main_figure.ipynb)
    feeds a list of `(target_columns, dataset_size, target_model, display_name)` tuples to
    `build_table` in [src/build_results_table.py](src/build_results_table.py), which finds
    the best-val epoch, reads the test loss at that epoch, aggregates across seeds, and
@@ -476,13 +475,13 @@ come from its `_FIGURE_RUNS`, which must match the notebook's `indices`.
 
 ## Figure generation
 
-[evaluation/reproduce_main_figure.ipynb](evaluation/reproduce_main_figure.ipynb) is the one
+[reproduce_results/reproduce_main_figure.ipynb](reproduce_results/reproduce_main_figure.ipynb) is the one
 place the paper's figures and table are made. Run top to bottom, it writes the main figure and the two residual
 figures (PNG and PDF) into `figures/`, and the appendix LaTeX table and the CSV into
-`evaluation/`. It needs **no raw data**: it reads each run's `shared_test10000/bootstrap.csv` in the
-result folders (from `results_archive.tar.gz`, which its first cells check has been
+`reproduce_results/`. It needs **no raw data**: it reads each run's `shared_test10000/bootstrap.csv` in the
+result folders (from `paper_runs.tar.gz`, which its first cells check has been
 extracted, so a missing extraction stops it instead of dropping every model) and the sidecar
-`evaluation/prog_mass_labels_10000_test.npy` for `Var(y_test)`; only the two residual
+`reproduce_results/prog_mass_labels_10000_test.npy` for `Var(y_test)`; only the two residual
 figures also read predictions (see their bullet below). Its settings are the
 paper's: R², seeds 0–9 at N = 24 and 60 and 0–2 at N = 180 and 600 (`indices`, a
 {dataset size: runs} dict; the training-free `eigenvalue_regression` has only `run_0`),

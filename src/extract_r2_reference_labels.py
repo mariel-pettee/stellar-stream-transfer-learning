@@ -1,13 +1,13 @@
 """Extracts the test-split targets of a raw dataset, for the R^2 reference variance Var(y_test).
 
-The output, a small sidecar file, stands in for the full raw dataset, so evaluation/reproduce_main_figure.ipynb can rebuild the paper's R^2 figure from the per-run bootstrap.csv files alone.
+The output, a small sidecar file, stands in for the full raw dataset, so reproduce_results/reproduce_main_figure.ipynb can rebuild the paper's R^2 figure from the per-run bootstrap.csv files alone.
 The test split matches prepare_data.py and dataset.py exactly: the last 20% of the raw dataset (val_end = int(N * 0.8), test = pid[val_end:]).
 Anyone who downloads the raw data (e.g. from the paper's Zenodo record) can regenerate the file with the command below.
 
 Usage:
     python src/extract_r2_reference_labels.py \
         --input_raw data/raw/streams/prog_mass_reg_dataset_10000.h5 \
-        --output evaluation/prog_mass_labels_10000_test.npy
+        --output reproduce_results/prog_mass_labels_10000_test.npy
 """
 import argparse
 

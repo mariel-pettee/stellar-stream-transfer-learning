@@ -1,7 +1,7 @@
 """Makes the plots of the reproduction under figures/. For now it makes one: Figure 1 of the paper (arXiv 2611.36663), from the runs in runs/.
 
-It uses the same code and layout as evaluation/reproduce_main_figure.ipynb, which draws the paper's figure from results_archive.tar.gz, with three differences:
-- The R^2 reference variance comes from the regenerated test set (evaluation/prog_mass_labels_10000_test_smhm_fixed.npy), because the SMHM fix changed the 10k dataset.
+It uses the same code and layout as reproduce_results/reproduce_main_figure.ipynb, which draws the paper's figure from paper_runs.tar.gz, with three differences:
+- The R^2 reference variance Var(y_test) comes from the true targets (pid) that the runs store with their shared-test predictions, not from a label file, because the SMHM fix changed the 10k dataset. Every run must have the same test targets.
 - Each model has 3 seeds at every size (the paper has 10 at N = 24 and 60).
 - All four columns are always drawn; a size without runs stays an empty column.
 A model without results is left out of the figure, with a warning, so the figure fills in as runs finish.
@@ -14,10 +14,13 @@ import argparse
 import sys
 from pathlib import Path
 
+import numpy as np
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "src"))
 
-from build_results_table import build_table, compute_test_label_variance_from_labels  # noqa: E402
+from build_results_table import build_table  # noqa: E402
+from exp_paths import EVAL_DATASET_SIZE, get_run_dir, shared_test_dirname  # noqa: E402
 
 DATASET_SIZES = [40, 100, 300, 1000]
 SEEDS = range(3)
@@ -50,21 +53,45 @@ MODELS = [
 ]
 
 
+def test_label_variance(model_list, seeds):
+    """Computes Var(y_test), the R^2 denominator, from the true targets (pid) that the runs store with their shared-test predictions.
+
+    Returns the variance as a float. Raises FileNotFoundError if no run has predictions yet, and ValueError if two runs have different test targets.
+
+    `model_list`: (target_columns, dataset_size, folder, display name) tuples, as for build_table.
+    `seeds`: the run indices to look in.
+    """
+    reference, reference_path = None, None
+    for target_columns, size, folder, _ in model_list:
+        for seed in seeds:
+            shared_dir = get_run_dir(REPO_ROOT, target_columns, size, folder, seed) / shared_test_dirname(EVAL_DATASET_SIZE)
+            for name in ("outputs__streams_0.npz", "predictions.npz"):
+                path = shared_dir / name
+                if not path.exists():
+                    continue
+                pid = np.load(path)["pid"].reshape(-1).astype(np.float64)
+                if reference is None:
+                    reference, reference_path = pid, path
+                elif pid.shape != reference.shape or not np.allclose(pid, reference, rtol=1e-6, atol=0):
+                    raise ValueError(f"Test targets differ between {reference_path} and {path}: the runs were not scored on the same test set.")
+    if reference is None:
+        raise FileNotFoundError("No run has shared-test predictions yet, so Var(y_test) cannot be computed.")
+    return float(np.var(reference))
+
+
 def main():
     """Writes the figure, as PNG and PDF.
 
     Returns nothing.
     """
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--labels", type=Path, default=REPO_ROOT / "evaluation/prog_mass_labels_10000_test_smhm_fixed.npy",
-                   help="test-split labels of the 10k dataset, for Var(y_test) (default: %(default)s)")
     p.add_argument("--output", type=Path, default=REPO_ROOT / "figures/fig1.png",
                    help="PNG path; the PDF goes next to it (default: %(default)s)")
     args = p.parse_args()
 
-    r2_reference_var = compute_test_label_variance_from_labels(args.labels)
-    print(f"R^2 reference Var(y_test) = {r2_reference_var:.6f}")
     model_list = [("3d_x_y_z", size, folder, name) for size in DATASET_SIZES for folder, name in MODELS]
+    r2_reference_var = test_label_variance(model_list, SEEDS)
+    print(f"R^2 reference Var(y_test) = {r2_reference_var:.6f}")
     build_table(
         model_list,
         repo_root=REPO_ROOT,
