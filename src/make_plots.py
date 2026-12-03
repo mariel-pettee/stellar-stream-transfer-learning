@@ -29,16 +29,10 @@ SEEDS = range(3)
 # (folder name, display name): the models of the paper's figure, as in the notebook.
 MODELS = [
     ("eigenvalue_regression", "eigenvalue_regression"),
-    ("deepsets", "DeepSets"),
-    ("deepsets_lr1e-4", "DeepSets_lr1e-4"),
-    ("deepsets_lr5e-4", "DeepSets_lr5e-4"),
-    ("deepsets_lr5e-3", "DeepSets_lr5e-3"),
+    # DeepSets runs only at lr 1e-2, the paper's val-selected lr at N = 24.
     ("deepsets_lr1e-2", "DeepSets_lr1e-2"),
+    # OmniLearned from scratch runs only at lr 5e-5, its default and the paper's val-selected lr at N = 24.
     ("omnilearned_scratch", "OmniLearned_Scratch"),
-    ("omnilearned_scratch_lr1e-5", "OmniLearned_Scratch_lr1e-5"),
-    ("omnilearned_scratch_lr1e-4", "OmniLearned_Scratch_lr1e-4"),
-    ("omnilearned_scratch_lr5e-4", "OmniLearned_Scratch_lr5e-4"),
-    ("omnilearned_scratch_lr1e-3", "OmniLearned_Scratch_lr1e-3"),
     ("omnilearned_jet_finetune", "OmniLearned_Finetune"),
     ("omnicosmos_camels_finetune", "OmniCosmos_CAMELS"),
     ("omnicosmos_quijote_finetune", "OmniCosmos_Quijote"),

@@ -2,7 +2,7 @@
 
 It also draws the raw synthetic proxies (--generate_proxy), which it then processes like the raw stream files.
 The OmniLearned data is split 3:1:1 into train/val/test in stream order, with inputs normalized and targets z-scored with train-split statistics, in every split.
-It is run by scripts/prepare_data_omnilearned.sh, scripts/prepare_data_proxy_pretrain.sh and scripts/prepare_data_deepsets.sh.
+It is run by scripts/preprocess_data.sh (processing) and scripts/generate_data.sh proxies (--generate_proxy).
 """
 import argparse
 import h5py

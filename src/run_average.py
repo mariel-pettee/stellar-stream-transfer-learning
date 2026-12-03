@@ -66,7 +66,7 @@ def main():
     h5_path = get_processed_dir(repo_dir, args.target_columns, args.dataset_size, args.task) / "deepsets_dataset.h5"
     
     if not h5_path.exists():
-        print(f"Error: H5 file not found at {h5_path}. Please run scripts/prepare_data_deepsets.sh first.")
+        print(f"Error: H5 file not found at {h5_path}. Please run scripts/preprocess_data.sh streams first.")
         return
 
     with h5py.File(h5_path, 'r') as f:

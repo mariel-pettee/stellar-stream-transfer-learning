@@ -72,12 +72,12 @@ def _pretty_model_name(name, table=False):
 # name labels that point in the legend, without its lr, which the paper explains.
 # table_name labels it in the table, where the per-lr rows (named by label) sit next to it and a plain name would read as the default lr.
 LR_SWEEPS = {
-    'OmniLearned_Scratch': {'default_lr': '5e-5',  # scripts/omnilearned/run_omnilearned_scratch.sh
+    'OmniLearned_Scratch': {'default_lr': '5e-5',  # scripts/train_omnilearned.sh
                             'lrs': ('1e-5', '5e-5', '1e-4', '5e-4', '1e-3'),
                             'name': "OmniLearned (Scratch)",
                             'table_name': "OmniLearned (Scratch, val-selected lr)",
                             'label': "OmniLearned (Scratch, {})"},
-    'DeepSets':            {'default_lr': '1e-3',  # scripts/run_deepsets_train_common.sh
+    'DeepSets':            {'default_lr': '1e-3',  # scripts/train_deepsets.sh
                             'lrs': ('1e-4', '5e-4', '1e-3', '5e-3', '1e-2'),
                             'name': "DeepSets",
                             'table_name': "DeepSets (val-selected lr)",

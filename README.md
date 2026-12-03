@@ -54,33 +54,23 @@ module load texlive/2024
 
 ### Stream Simulations
 
-Firstly, we need to do the simulation with GALA:
+Firstly, we need to do the simulation with GALA. This submits one CPU job per dataset size:
 ```
 cd /path/to/Stream_Transfer_Learning
-cd scripts
-NUM_STREAMS_LIST="40 100 300 1000 10000" bash prepare_raw_data_submission.sh
+bash scripts/generate_data.sh streams
 ```
 The stream files go to `data/raw/streams/`.
-Secondly, we need to make the raw simulation dataset suitable for training:
+Secondly, we need to make the raw simulation dataset suitable for training (for OmniLearned and DeepSets):
 ```
-cd /path/to/Stream_Transfer_Learning
-bash scripts/prepare_data_omnilearned.sh
-bash scripts/prepare_data_deepsets.sh
+bash scripts/preprocess_data.sh streams
 ```
 
 ### Geometry datasets
 
-Firstly, to generate the 6 geometry shapes. The script draws each shape's raw point clouds into `data/raw/3d_proxy_<shape>/`, then splits and normalizes them for pretraining. The three anisotropic shapes (box, bounded ellipsoid, Gaussian ellipsoid) are drawn with all three axes as targets, and only the longest axis is kept as the regression target, so every shape has one target:
+The first command draws each of the 6 geometry shapes' raw point clouds into `data/raw/3d_proxy_<shape>/`. The second splits and normalizes them for pretraining. The three anisotropic shapes (box, bounded ellipsoid, Gaussian ellipsoid) are drawn with all three axes as targets, and only the longest axis is kept as the regression target, so every shape has one target. The second command also makes the stream eigenvalue dataset from the N=10000 stream simulations, with the longest axis as regression target, so run it after the stream preprocessing:
 ```
-cd /path/to/Stream_Transfer_Learning
-bash scripts/prepare_data_proxy_pretrain.sh
-```
-
-Thirdly, we also need to generate the stream eigenvalue dataset adapted from the stream simulations, with the longest axis as regression target:
-```
-cd /path/to/Stream_Transfer_Learning
-mamba activate stream_transfer_learning
-python src/make_eigen_lambda_from_streams.py --index 1
+bash scripts/generate_data.sh proxies
+bash scripts/preprocess_data.sh proxies
 ```
 
 ## Pre-training the geometry models & fine-tuning and evaluating all the models.
@@ -89,8 +79,8 @@ python src/make_eigen_lambda_from_streams.py --index 1
 
 ```
 cd /path/to/Stream_Transfer_Learning
-for proxy in 3d_proxy_cube 3d_proxy_bounded_ball 3d_proxy_gaussian_ball 3d_proxy_gaussian_ellipsoid 3d_proxy_bounded_ellipsoid 3d_proxy_box 3d_x_y_z_eigenvalues_lambda1; do
-    TARGET_COLUMN="$proxy" bash scripts/omnilearned/run_omnilearned_proxy_pretrain_submission.sh
+for proxy in cube bounded_ball gaussian_ball gaussian_ellipsoid bounded_ellipsoid box eigen_lambda1; do
+    bash scripts/train_omnilearned.sh proxy_pretrain "$proxy"
 done
 ```
 ### Fine-tuning and evaluating models
@@ -100,12 +90,8 @@ done
 ```
 cd /path/to/Stream_Transfer_Learning
 for proxy in cube bounded_ball gaussian_ball gaussian_ellipsoid bounded_ellipsoid box eigen_lambda1; do
-    pretrain_dir="3d_proxy_${proxy}_10000"
-    [[ "$proxy" == "eigen_lambda1" ]] && pretrain_dir="3d_x_y_z_eigenvalues_lambda1_10000"
-    ckpt="$(pwd)/runs/${pretrain_dir}/omnilearned_proxy_pretrain/run_0/best_model_.pt"
-
     for s in 40 100 300 1000; do
-        PROXY_DATASET="$proxy" PRETRAIN_CKPT="$ckpt" DATASET_SIZE="$s" bash scripts/omnilearned/run_omnilearned_proxy_finetune_submission.sh
+        DATASET_SIZE="$s" bash scripts/train_omnilearned.sh proxy_finetune "$proxy"
     done
 done
 ```
@@ -115,42 +101,34 @@ done
 cd /path/to/Stream_Transfer_Learning
 for s in 40 100 300 1000; do
     # OmniLearned from scratch: lr 5e-5 (default), plus 1e-5, 1e-4, 5e-4 and 1e-3
-    DATASET_SIZE="$s" bash scripts/omnilearned/run_omnilearned_scratch_submission.sh
+    DATASET_SIZE="$s" bash scripts/train_omnilearned.sh scratch
     for lr in 1e-5 1e-4 5e-4 1e-3; do
-        LR="$lr" MODEL_SUFFIX="_lr$lr" DATASET_SIZE="$s" bash scripts/omnilearned/run_omnilearned_scratch_submission.sh
+        LR="$lr" MODEL_SUFFIX="_lr$lr" DATASET_SIZE="$s" bash scripts/train_omnilearned.sh scratch
     done
 
     # OmniLearned physics pre-trained models
     ## Jet physics
-    DATASET_SIZE="$s" bash scripts/omnilearned/run_omnilearned_jet_finetune_submission.sh
+    DATASET_SIZE="$s" bash scripts/train_omnilearned.sh jet
     ## Cosmology (from OmniCosmos)
-    PRETRAIN_SOURCE=camels  DATASET_SIZE="$s" bash scripts/omnilearned/run_omnicosmos_finetune_submission.sh
-    PRETRAIN_SOURCE=quijote DATASET_SIZE="$s" bash scripts/omnilearned/run_omnicosmos_finetune_submission.sh
+    DATASET_SIZE="$s" bash scripts/train_omnilearned.sh camels
+    DATASET_SIZE="$s" bash scripts/train_omnilearned.sh quijote
 
     # DeepSets baseline (hidden 1024): lr 1e-3 (default), plus 1e-4, 5e-4, 5e-3 and 1e-2
-    DATASET_SIZE="$s" bash scripts/run_deepsets_submission.sh
+    DATASET_SIZE="$s" bash scripts/train_deepsets.sh
     for lr in 1e-4 5e-4 5e-3 1e-2; do
-        LR="$lr" MODEL_SUFFIX="_lr$lr" DATASET_SIZE="$s" bash scripts/run_deepsets_submission.sh
+        LR="$lr" MODEL_SUFFIX="_lr$lr" DATASET_SIZE="$s" bash scripts/train_deepsets.sh
     done
 done
 ```
 
 #### Evaluation and non-DL baselines
 
-The DL models would evaluate their models on the shared test set just after the training automatically. So you just need to evaluate this for the non-DL baselines:
-
-- Two non-DL baselines with no training needed, can just evaluate: average (would not show up in R2 result figure since that would be just zero) + eigenvalue_regression
-  ```
-  cd /path/to/Stream_Transfer_Learning
-  bash scripts/eval_shared_test10000_nonML.sh
-  module load conda
-  mamba activate stream_transfer_learning
-  for s in 40 100 300 1000; do
-      for m in average eigenvalue_regression; do
-          python src/compute_bootstrap_shared_test.py --repo_root . --dataset_size "$s" --target_model "$m" --run_idxs 0
-      done
-  done
-  ```
+Each DL training job evaluates its run on the shared test set when training ends (`scripts/evaluate_run.sh <run_dir>`). So you only need to evaluate the two non-DL baselines, which need no training: average (it does not show up in the R² figure, since its R² is zero) and eigenvalue_regression:
+```
+cd /path/to/Stream_Transfer_Learning
+bash scripts/evaluate_run.sh baselines
+```
+To evaluate again, use `bash scripts/evaluate_run.sh <run_dir>...` for given runs, or `bash scripts/evaluate_run.sh all` for every finished run that has no evaluation yet.
 
 ## Generation of the figures
 
