@@ -18,7 +18,7 @@ from exp_paths import INPUT_STATS_NPZ
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SRC_ROOT = REPO_ROOT / "prog_mass_3d_x_y_z_10000/data/streams"
-RAW_H5 = REPO_ROOT / "raw_data/prog_mass_reg_dataset_10000.h5"
+RAW_H5 = REPO_ROOT / "data/raw/prog_mass_reg_dataset_10000.h5"
 SPLITS = ("train", "val", "test")
 
 

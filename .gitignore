@@ -26,8 +26,11 @@ __pycache__/
 prog_mass_*/
 subhalo_*/
 
-# raw data folders
-raw_data*/
+# data: raw simulations (data/raw/) and rebuildable processed data (data/processed/);
+# only the placeholder that keeps data/processed/ is tracked
+data/raw/*
+data/processed/*
+!data/processed/.gitkeep
 
 # literature PDFs
 literature/

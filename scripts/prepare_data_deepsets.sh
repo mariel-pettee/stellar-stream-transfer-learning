@@ -73,7 +73,7 @@ done
 # the shared "<task>_<target_columns>_<size>/data/" dir -- the same dir OmniLearned's
 # data/streams/ lives in -- and the runner reads it via ../../data from run_N/.
 for dataset_size in "${dataset_sizes[@]}"; do
-    input_raw="${repo_dir}/raw_data/${raw_data_prefix}_${dataset_size}.h5"
+    input_raw="${repo_dir}/data/raw/${raw_data_prefix}_${dataset_size}.h5"
     for tc in "${target_columns[@]}"; do
         dataset_dir="${repo_dir}/${task_dir_prefix}${tc}_${dataset_size}"
         shared_dir="${dataset_dir}/data"

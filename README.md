@@ -177,7 +177,7 @@ tar -xzf results_archive.tar.gz
 - To generate the combined figure including the 6 geometry shapes, plus one chosen simulated stream with the largest PCA scale and the progenitor mass shown respectively:
 ```
 cd /path/to/Stream_Transfer_Learning
-python src/proxy_gallery.py --input_raw raw_data/prog_mass_reg_dataset_10000.h5
+python src/proxy_gallery.py --input_raw data/raw/prog_mass_reg_dataset_10000.h5
 ```
 
 ### Other visualization figures
@@ -186,14 +186,14 @@ python src/proxy_gallery.py --input_raw raw_data/prog_mass_reg_dataset_10000.h5
 ```
 cd /path/to/Stream_Transfer_Learning
 cd figures
-python ../src/visualization.py --input_raw ../raw_data/prog_mass_reg_dataset_10000.h5 --plot_scaling
+python ../src/visualization.py --input_raw ../data/raw/prog_mass_reg_dataset_10000.h5 --plot_scaling
 ```
 
 - The rendering image for one single stream inside MW
 ```
 cd /path/to/Stream_Transfer_Learning
 cd figures
-python ../src/visualization.py --input_raw ../raw_data/prog_mass_reg_dataset_10000.h5 --plot_stream_beauty --beauty_mw_potential --beauty_planes xy
+python ../src/visualization.py --input_raw ../data/raw/prog_mass_reg_dataset_10000.h5 --plot_stream_beauty --beauty_mw_potential --beauty_planes xy
 ```
 
 ## Citation

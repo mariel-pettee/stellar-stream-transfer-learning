@@ -15,7 +15,7 @@ Output:
 
 Usage:
     python src/eigenvalue_regression.py \\
-        --input_raw raw_data/prog_mass_reg_dataset_10000.h5 \\
+        --input_raw data/raw/prog_mass_reg_dataset_10000.h5 \\
         --output_dir prog_mass_3d_x_y_z_10000/eigenvalue_regression/run_0
 
     # the linear variant, or whichever of the two has the lower val MSE:
@@ -25,7 +25,7 @@ Usage:
     # all sizes from repo root:
     for size in 100 1000 10000; do
         python src/eigenvalue_regression.py \\
-            --input_raw raw_data/prog_mass_reg_dataset_${size}.h5 \\
+            --input_raw data/raw/prog_mass_reg_dataset_${size}.h5 \\
             --output_dir prog_mass_3d_x_y_z_${size}/eigenvalue_regression/run_0
     done
 """

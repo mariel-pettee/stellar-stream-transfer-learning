@@ -93,13 +93,14 @@ e.g. `prog_mass_3d_x_y_z_300/omnilearned_scratch/run_0/`.
   results change, rerun the script and commit the archive with the code**; each new
   version adds a full copy to the git history, so repack only when results have settled.
 - Tracked top-level dirs: `src/`, `scripts/`, `evaluation/`, `figures/` (the paper's
-  non-result figures). Raw data (`raw_data*/`) and all
-  model weights (`*.pt`, `*.pth`, `*.h5`) are **never** committed. The one exception is
-  `raw_data/FIRE_LatteELVIS_SMHM`, the 5-line stellar-mass–halo-mass table that
-  [src/raw_data_generation.py](src/raw_data_generation.py) reads from its working
-  directory (`raw_data/`); it is the FIRE Latte/ELVIS fit in Fig. 2(a) of Sales,
-  Wetzel & Fattahi 2022 (arXiv:2206.05295). Since `raw_data*/` is ignored, it has to be
-  added with `git add -f`; once tracked, git follows it normally.
+  non-result figures). Data lives in `data/`: simulated raw datasets in `data/raw/`,
+  and `data/processed/` (empty for now). Data and all
+  model weights (`*.pt`, `*.pth`, `*.h5`) are **never** committed; `.gitignore` ignores
+  the contents of both data folders. The stellar-to-halo mass relation that
+  [src/raw_data_generation.py](src/raw_data_generation.py) needs (the FIRE Latte/ELVIS fit
+  in Fig. 2(a) of Sales, Wetzel & Fattahi 2022, arXiv:2206.05295) is a constant in that
+  file, `SMHM_TABLES`, and is extrapolated linearly above its last point
+  (log10 M* = 8.3605).
 
 ## The seven proxies
 
@@ -135,7 +136,7 @@ The eigen proxy is built separately, by
 shared N=10000 finetune data, so the finetune data has to exist first. The
 script copies the finetune inputs as they are (already normalized with the N=10000 train
 split, which is the eigen proxy's own train split) and computes the √λ_K target, in kpc,
-from the **raw** coordinates in `raw_data/prog_mass_reg_dataset_10000.h5`.
+from the **raw** coordinates in `data/raw/prog_mass_reg_dataset_10000.h5`.
 Note what that implies: the eigen proxy's inputs are
 the **same** 6,000 / 2,000 / 2,000 streams as the N=10000 finetune split, only relabelled.
 There is no test leakage (pretraining uses the train split only), but for the 6,000-stream
@@ -547,7 +548,7 @@ Conventions inside [src/build_results_table.py](src/build_results_table.py):
 
 [src/proxy_gallery.py](src/proxy_gallery.py) writes only the paper's figure,
 `figures/gallery_combined.{png,pdf}` (its `--output_dir` default), with
-`--input_raw raw_data/prog_mass_reg_dataset_10000.h5` (required). The per-proxy galleries
+`--input_raw data/raw/prog_mass_reg_dataset_10000.h5` (required). The per-proxy galleries
 and `gallery_eigen` it used to write were dropped with their code, as the paper uses none of
 them. Vocabulary there is **"target"**, never "label" — this is regression, and the repo
 (`target_columns`, `--target_model`) and the paper both use "target".

@@ -75,7 +75,7 @@ else
 fi
 
 for dataset_size in "${dataset_sizes[@]}"; do
-    input_raw="${repo_dir}/raw_data/${raw_data_prefix}_${dataset_size}.h5"
+    input_raw="${repo_dir}/data/raw/${raw_data_prefix}_${dataset_size}.h5"
     for target_column in "${target_columns[@]}"; do
         proxy_dir="${repo_dir}/${target_column}_${dataset_size}"
         # Never write over existing data: a regeneration interrupted halfway

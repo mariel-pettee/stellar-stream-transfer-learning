@@ -6,7 +6,7 @@ import numpy as np
 VALID_DATASET_SIZES = (40, 100, 300, 1000, 10000)
 
 # Regression tasks.
-# dir_prefix goes in front of the experiment folder name (<dir_prefix><target_columns>_<size>/), raw_prefix names raw_data/<raw_prefix>_<size>.h5, and label_key is the name of the target dataset in deepsets_dataset.h5.
+# dir_prefix goes in front of the experiment folder name (<dir_prefix><target_columns>_<size>/), raw_prefix names data/raw/<raw_prefix>_<size>.h5, and label_key is the name of the target dataset in deepsets_dataset.h5.
 # scripts/task_config.sh mirrors the first two.
 TASKS = {
     "prog_mass": {"dir_prefix": "prog_mass_", "raw_prefix": "prog_mass_reg_dataset", "label_key": "Log_Prog_Mass"},

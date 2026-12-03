@@ -48,7 +48,7 @@ export NUMEXPR_NUM_THREADS=1
 # HDF5 locking off (required on Lustre / NERSC scratch)
 export HDF5_USE_FILE_LOCKING=FALSE
 
-python ../src/${gen_script} \
+python ../../src/${gen_script} \
     --num_streams $NUM_STREAMS \
     --output ${output_prefix}_${NUM_STREAMS}.h5
 # SLURM_CPUS_PER_TASK is read automatically by the script to set num_workers.

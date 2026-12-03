@@ -70,7 +70,7 @@ fi
 # TASK picks the folder prefix and raw data (prog_mass_ or subhalo_<target_columns>_<size>/).
 source "${script_dir}/task_config.sh" || exit 1
 raw_data_prefix=${RAW_DATA_PREFIX:-"${task_raw_prefix}"}
-shared_test_raw="${repo_dir}/raw_data/${raw_data_prefix}_10000.h5"
+shared_test_raw="${repo_dir}/data/raw/${raw_data_prefix}_10000.h5"
 source "${script_dir}/omnilearned/check_data.sh" || exit 1
 
 for tc in "${target_columns[@]}"; do
@@ -81,7 +81,7 @@ for tc in "${target_columns[@]}"; do
 done
 
 for dataset_size in "${dataset_sizes[@]}"; do
-    input_raw="${repo_dir}/raw_data/${raw_data_prefix}_${dataset_size}.h5"
+    input_raw="${repo_dir}/data/raw/${raw_data_prefix}_${dataset_size}.h5"
     for tc in "${target_columns[@]}"; do
         dataset_dir="${repo_dir}/${task_dir_prefix}${tc}_${dataset_size}"
         # Skip only complete data in the normalized form this script writes

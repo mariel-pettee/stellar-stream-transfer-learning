@@ -67,10 +67,8 @@ def parse_args(argv=None):
     )
     parser.add_argument(
         "--smhm_model", type=str, default="FIRE_LatteELVIS",
-        help=(
-            "Name of the SMHM data file to use (without the '_SMHM' suffix). "
-            "The file '<smhm_model>_SMHM' must exist in the current directory."
-        ),
+        choices=sorted(SMHM_TABLES),
+        help="Stellar-to-halo mass relation, a key of SMHM_TABLES.",
     )
     parser.add_argument(
         "--star_pot_form", type=str, default="hernquist",
@@ -155,17 +153,30 @@ class ProgenitorParams:
 # Physical relations
 # ---------------------------------------------------------------------------
 
+# Stellar-to-halo mass relations, as rows of (log10 Mstar/Msun, log10 M200c/Msun).
+SMHM_TABLES = {
+    # FIRE Latte/ELVIS fit, Fig. 2(a) of Sales, Wetzel & Fattahi 2022 (https://arxiv.org/abs/2206.05295).
+    "FIRE_LatteELVIS": np.array([
+        [5.36048,  9.44142],
+        [6.47021,  9.67062],
+        [6.8652,   9.75211],
+        [7.57053,  9.9966],
+        [8.3605,  10.57214],
+    ]),
+}
+
+
 def SMHM(Mstar_in_Msun, smhm_model: str = "FIRE_LatteELVIS"):
     """Stellar-to-halo mass relation: the halo mass M200c of a given stellar mass.
 
-    Returns M200c in Msun, interpolated linearly in log-log (and extrapolated) from the table ./<smhm_model>_SMHM.
+    Returns M200c in Msun, interpolated linearly in log-log from SMHM_TABLES[smhm_model], and extrapolated linearly outside the table (above log10 Mstar = 8.3605 for the default table).
 
     `Mstar_in_Msun`: the stellar mass in Msun.
-    `smhm_model`: the table's name without the '_SMHM' suffix; the default is the FIRE Latte/ELVIS fit in Fig. 2(a) of https://arxiv.org/pdf/2206.05295.
+    `smhm_model`: a key of SMHM_TABLES; the default is the FIRE Latte/ELVIS fit.
     """
-    data = np.genfromtxt(f"./{smhm_model}_SMHM")
-    log_Mstar = data[:, 0]
-    log_Mhalo = data[:, 1]
+    table = SMHM_TABLES[smhm_model]
+    log_Mstar = table[:, 0]
+    log_Mhalo = table[:, 1]
     interp = interp1d(log_Mstar, log_Mhalo, kind="linear", fill_value="extrapolate")
     M200c_in_Msun = 10 ** interp(np.log10(Mstar_in_Msun))
     return M200c_in_Msun
