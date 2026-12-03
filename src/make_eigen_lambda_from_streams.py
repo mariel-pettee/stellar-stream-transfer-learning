@@ -65,8 +65,6 @@ def main():
             scales[split] = sqrt_eigenvalues(raw["Cartesian_data"][idx[0]:idx[-1] + 1, :, [0, 1, 2]])
             print(f"  {split}: {scales[split].shape[0]} streams")
 
-    # z-score with train-split statistics only (population std).
-    # They are taken over all three columns and then indexed, the same order of operations as prepare_data.py uses for its 3-target proxies.
     mean = scales["train"].mean(axis=0)[k - 1]
     std = scales["train"].std(axis=0)[k - 1]
 

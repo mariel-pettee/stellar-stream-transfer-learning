@@ -136,8 +136,8 @@ eval_omnilearned() {
             --interaction-type astro
     )
     # omnilearned_summary.py creates os.path.dirname(--output_csv) itself.
-    # The model predicts the target z-scored with its own size's train stats,
-    # mapped back to the raw target that the shared test copy keeps.
+    # The model predicts the target z-scored with its own size's train stats;
+    # predictions and the shared test copy's z-scored target are both mapped back.
     python "${repo_root}/src/omnilearned_summary.py" \
         --json_path "${run_dir}/training_.json" \
         --npz_glob "${run_dir}/${shared_dirname}/outputs__streams_*.npz" \

@@ -43,8 +43,7 @@ ul.diff { max-width:900px; }
 
 <section><h2>Differences from the paper</h2>
 <ul class="diff">
-<li><b>Stellar-to-halo mass relation.</b> The simulation code read its SMHM table with <code>np.genfromtxt</code>, which parsed the header line as a row of NaN. So every progenitor above log<sub>10</sub> M* = 8.36 got a NaN halo mass and was rejected, although the paper's prior is 10<sup>6.5</sup>–10<sup>8.5</sup> M<sub>⊙</sub>. The table is now a constant in <code>src/raw_data_generation.py</code>, extrapolated linearly above its last point. All four stream sets, of 40, 300, 1,000 and 10,000 streams, were regenerated with the fix.</li>
-<li><b>A different test set.</b> Because of the fix, the shared test set has 260 streams above log<sub>10</sub> M* = 8.36, and its target variance is 0.305 instead of 0.266. The reproduction uses the new variance for R². <code>src/make_plots.py</code> computes it from the true targets that the runs store with their shared-test predictions. The paper's figure uses the old one.</li>
+<li><b>Stellar-to-halo mass relation fix.</b> A parsing bug rejected every progenitor above log<sub>10</sub> M* = 8.36, although the paper's prior goes to 8.5. With the fix, about 12% of the streams are above 8.36, and the test-set target variance, the R² denominator, is 0.305 instead of 0.266.</li>
 <li><b>3 seeds instead of 10</b> at N = 24.</li></ul>
 </section>
 

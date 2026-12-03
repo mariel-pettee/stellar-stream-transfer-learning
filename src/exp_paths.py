@@ -25,15 +25,11 @@ RUNS_DIR = "runs"
 
 # Every downstream model is also scored on one shared test set, the test split of this dataset size.
 # Each run keeps everything from that evaluation in run_<idx>/shared_test<N>/: the predictions (outputs__streams_0.npz for OmniLearned, predictions.npz otherwise), loss_history.csv and bootstrap.csv.
-# OmniLearned reads that test split from its own size's data/processed/<dataset_key>/shared_test<N>/, a copy whose inputs are normalized with that size's input stats.
+# OmniLearned reads that test split from its own size's data/processed/<dataset_key>/shared_test<N>/.
 EVAL_DATASET_SIZE = 10000
 SHARED_TEST_CSV = "loss_history.csv"
 BOOTSTRAP_CSV = "bootstrap.csv"
 
-# Inputs and targets are normalized with each dataset's own train split, never with another dataset's.
-# The inputs x, y, z are shifted by each axis's train mean and divided by one length scale shared by all three axes, so shapes stay undistorted.
-# Every split, test included, is transformed; input_stats.npz in <processed dir>/streams/ holds the per-axis mean and std (all that one scale).
-# The downstream target is z-scored in train and val only; test keeps the raw target, and predictions are mapped back with target_stats.npz before scoring.
 INPUT_STATS_NPZ = "input_stats.npz"
 TARGET_STATS_NPZ = "target_stats.npz"
 

@@ -62,7 +62,7 @@ def seed_worker(worker_id):
 def run_evaluation(model, loader, device, criterion, target_mean, target_std):
     """Runs the model over one split and maps everything back to raw target units.
 
-    Returns (predictions, targets, stream indices, MSE); the model predicts the z-scored target, so predictions and targets become pred * std + mean and the z-scored MSE is multiplied by std^2.
+    Returns (predictions, targets, stream indices, MSE).
 
     `model`: the DeepSetsRegressor.
     `loader`: the DataLoader of the split, yielding (inputs, z-scored targets, stream indices).
@@ -191,10 +191,9 @@ if __name__ == "__main__":
             total_train_loss += loss.item() * batch_labels.size(0)
             train_total += batch_labels.size(0)
 
-        # The z-scored MSE times std^2 is the MSE in raw target units.
         avg_train_loss = total_train_loss / train_total * target_std ** 2
 
-        # 2. Validation and test losses, logged every epoch, in raw target units.
+        # 2. Validation and test losses, logged every epoch.
         _, _, _, avg_val_loss = run_evaluation(model, val_loader, DEVICE, criterion, target_mean, target_std)
         _, _, _, avg_test_loss = run_evaluation(model, test_loader, DEVICE, criterion, target_mean, target_std)
 

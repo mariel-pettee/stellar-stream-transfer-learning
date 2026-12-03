@@ -199,16 +199,22 @@ each proxy its own, each downstream size its own. Val and test reuse the train n
   ([src/prepare_data.py](src/prepare_data.py), `standardize_input`); DeepSets keeps raw
   coordinates in `deepsets_dataset.h5` and applies the same transform on the fly
   ([src/dataset.py](src/dataset.py), `train_input_stats`).
-- **Target**: the downstream target is z-scored in train and val
-  (`streams/target_stats.npz`); the test split keeps the raw target, and predictions
-  are mapped back with `pred * std + mean` before any loss or R² is computed, so every
-  reported number is in raw units. Proxy targets are z-scored in all three splits (see
-  The seven proxies).
+- **Target**: the downstream target is z-scored in train, val and test, and in the
+  shared test copy, all with the train split's numbers (`streams/target_stats.npz`,
+  which also stores `all_splits=True`). Predictions and targets are both mapped back
+  with `x * std + mean` before any loss or R² is computed, so every reported number is
+  in raw units. Proxy targets are z-scored in all three splits too (see The seven
+  proxies). `check_data.sh` refuses downstream data without `all_splits`: it was
+  written when the test split kept the raw target.
+- **Splits**: every model trains on `train`, selects its best epoch on `val`, and is
+  scored on `test`. OmniLearned's upstream `train.py` validates on `test` since its
+  commit `9573d4a` (2026-08-31); our clone in `/pscratch/sd/m/mpettee/stream_tl/OmniLearned`
+  is patched back to `val` (line 456). The paper's runs used the unpatched version.
 - **Shared test set**: one set of 2,000 test streams scores every size, but each size's
   models must see its inputs transformed with that size's own input stats. So
   [scripts/prepare_data_omnilearned.sh](scripts/prepare_data_omnilearned.sh) writes, for
   every size, `data/processed/<dataset>/shared_test10000/streams/test/`: the size-10000 test split with inputs
-  normalized with that size's stats and the target raw.
+  normalized and the target z-scored with that size's stats.
   [scripts/eval_shared_test10000.sh](scripts/eval_shared_test10000.sh) scores each run on
   its own size's copy, and DeepSets transforms the size-10000 `deepsets_dataset.h5` test
   split on the fly.

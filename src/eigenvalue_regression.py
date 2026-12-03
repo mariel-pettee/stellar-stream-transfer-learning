@@ -257,7 +257,7 @@ def main():
     }).to_csv(out_dir / "loss_history.csv", index=False)
 
     if args.eval_input_raw:
-        # Per-stream predictions in raw units, under the same keys as OmniLearned's outputs__streams_*.npz (pid is the raw target), read downstream by compute_bootstrap_shared_test.py.
+        # Per-stream predictions under the same keys as OmniLearned's outputs__streams_*.npz, read downstream by compute_bootstrap_shared_test.py.
         np.savez(out_dir / "predictions.npz", prediction=eval_pred, pid=eval_y)
 
     formula = _formula_str(best_variant, coef, intercept, args.degree)

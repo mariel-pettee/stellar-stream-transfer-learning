@@ -20,7 +20,8 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "src"))
 
 from build_results_table import build_table  # noqa: E402
-from exp_paths import EVAL_DATASET_SIZE, get_run_dir, shared_test_dirname  # noqa: E402
+from compute_bootstrap_shared_test import load_predictions  # noqa: E402
+from exp_paths import EVAL_DATASET_SIZE, get_run_dir, get_target_stats_path  # noqa: E402
 
 DATASET_SIZES = [40, 100, 300, 1000]
 SEEDS = range(3)
@@ -54,7 +55,7 @@ MODELS = [
 
 
 def test_label_variance(model_list, seeds):
-    """Computes Var(y_test), the R^2 denominator, from the true targets (pid) that the runs store with their shared-test predictions.
+    """Computes Var(y_test), the R^2 denominator, from the true targets (pid) that the runs store with their shared-test predictions, in raw units.
 
     Returns the variance as a float. Raises FileNotFoundError if no run has predictions yet, and ValueError if two runs have different test targets.
 
@@ -63,17 +64,17 @@ def test_label_variance(model_list, seeds):
     """
     reference, reference_path = None, None
     for target_columns, size, folder, _ in model_list:
+        stats_path = get_target_stats_path(REPO_ROOT, target_columns, size)
         for seed in seeds:
-            shared_dir = get_run_dir(REPO_ROOT, target_columns, size, folder, seed) / shared_test_dirname(EVAL_DATASET_SIZE)
-            for name in ("outputs__streams_0.npz", "predictions.npz"):
-                path = shared_dir / name
-                if not path.exists():
-                    continue
-                pid = np.load(path)["pid"].reshape(-1).astype(np.float64)
-                if reference is None:
-                    reference, reference_path = pid, path
-                elif pid.shape != reference.shape or not np.allclose(pid, reference, rtol=1e-6, atol=0):
-                    raise ValueError(f"Test targets differ between {reference_path} and {path}: the runs were not scored on the same test set.")
+            run_dir = get_run_dir(REPO_ROOT, target_columns, size, folder, seed)
+            loaded = load_predictions(run_dir, EVAL_DATASET_SIZE, stats_path)
+            if loaded is None:
+                continue
+            pid = loaded[1].astype(np.float64)
+            if reference is None:
+                reference, reference_path = pid, run_dir
+            elif pid.shape != reference.shape or not np.allclose(pid, reference, rtol=1e-5, atol=0):
+                raise ValueError(f"Test targets differ between {reference_path} and {run_dir}: the runs were not scored on the same test set.")
     if reference is None:
         raise FileNotFoundError("No run has shared-test predictions yet, so Var(y_test) cannot be computed.")
     return float(np.var(reference))

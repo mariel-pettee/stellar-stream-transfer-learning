@@ -47,7 +47,7 @@ def load_predictions(run_dir, eval_dataset_size, target_stats_path):
 
     `run_dir`: the run_<idx> dir.
     `eval_dataset_size`: the size whose test split is the shared test set (10000).
-    `target_stats_path`: the run's own size's target_stats.npz; OmniLearned predicts the z-scored target and is mapped back with it, while predictions.npz (DeepSets and the non-ML baselines) is raw already.
+    `target_stats_path`: the run's own size's target_stats.npz.
     """
     shared_dir = os.path.join(str(run_dir), shared_test_dirname(eval_dataset_size))
     omni_path = os.path.join(shared_dir, "outputs__streams_0.npz")
@@ -55,7 +55,7 @@ def load_predictions(run_dir, eval_dataset_size, target_stats_path):
     if os.path.exists(omni_path):
         d = np.load(omni_path)
         mean, std = load_target_stats(target_stats_path)
-        return d["prediction"].reshape(-1) * std + mean, d["pid"].reshape(-1)
+        return d["prediction"].reshape(-1) * std + mean, d["pid"].reshape(-1) * std + mean
     if os.path.exists(generic_path):
         d = np.load(generic_path)
         return d["prediction"].reshape(-1), d["pid"].reshape(-1)

@@ -15,6 +15,13 @@ require_downstream_data() {
             return 1
         fi
     done
+    # Data written before the target was z-scored in every split keeps a raw
+    # test target, which OmniLearned's evaluation would misread.
+    if ! python3 -c 'import sys, numpy as np; sys.exit(0 if "all_splits" in np.load(sys.argv[1]).files else 1)' \
+            "${data_dir}/streams/target_stats.npz"; then
+        echo "Error: ${data_dir} has a raw test target (no all_splits in streams/target_stats.npz); regenerate it with scripts/prepare_data_omnilearned.sh" >&2
+        return 1
+    fi
 }
 
 # $1: a proxy's data/processed/<proxy>_10000 dir, written by

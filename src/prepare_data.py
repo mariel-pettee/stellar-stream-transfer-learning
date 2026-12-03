@@ -1,7 +1,7 @@
 """Prepares one dataset's training data: the real streams or a synthetic proxy for OmniLearned, or the real streams for DeepSets.
 
 It also draws the raw synthetic proxies (--generate_proxy), which it then processes like the raw stream files.
-The OmniLearned data is split 3:1:1 into train/val/test in stream order, with inputs normalized and targets z-scored with train-split statistics (the real streams' test target stays raw).
+The OmniLearned data is split 3:1:1 into train/val/test in stream order, with inputs normalized and targets z-scored with train-split statistics, in every split.
 It is run by scripts/prepare_data_omnilearned.sh, scripts/prepare_data_proxy_pretrain.sh and scripts/prepare_data_deepsets.sh.
 """
 import argparse
@@ -87,8 +87,6 @@ def process_deepsets(input_raw, output_dir, label_key):
 
     Returns nothing; writes <output_dir>/deepsets_dataset.h5.
 
-    Nothing is split or normalized here: dataset.py splits the streams and normalizes them on the fly with train-split statistics.
-
     `input_raw`: the raw HDF5 path.
     `output_dir`: the data folder.
     `label_key`: the name of the target dataset in the output, from TASKS (e.g. Log_Prog_Mass).
@@ -108,20 +106,16 @@ def process_deepsets(input_raw, output_dir, label_key):
 def standardize_target(y, split, output_dir):
     """z-scores a real-stream target with the train split's mean and population std, which the train split saves to streams/target_stats.npz.
 
-    Returns the z-scored target, or y unchanged for the test split.
-
-    The test split keeps the raw target: training never reads it, and predictions are mapped back with these stats before scoring (as sklearn's TransformedTargetRegressor does), so every reported number is in raw units.
+    Returns the z-scored target.
 
     `y`: the split's targets.
-    `split`: 'train', 'val' or 'test'; val needs the train split processed first (FileNotFoundError otherwise).
+    `split`: 'train', 'val' or 'test'; val and test need the train split processed first (FileNotFoundError otherwise).
     `output_dir`: the data folder, holding streams/.
     """
     stats_file = Path(output_dir) / "streams" / TARGET_STATS_NPZ
-    if split == 'test':
-        return y
     if split == 'train':
         mean, std = float(np.mean(y)), float(np.std(y))
-        np.savez(stats_file, mean=mean, std=std)
+        np.savez(stats_file, mean=mean, std=std, all_splits=True)
         print(f"Train target - Mean: {mean:.6f}, Std: {std:.6f} (saved to {stats_file})")
     else:
         if not stats_file.exists():
@@ -135,10 +129,6 @@ def standardize_input(x, split, output_dir):
     """Normalizes an x, y, z input array with the train split's statistics (exp_paths.compute_input_stats), which the train split saves to streams/input_stats.npz.
 
     Returns the normalized array, in x's dtype.
-
-    Each axis is shifted by its own train mean, and all three are divided by one shared length scale.
-    The statistics are dataset-wide, never per point cloud, so each cloud keeps its overall size, shape and position (a proxy's target is its size).
-    Unlike the target, the test split is transformed too, because a model has to see test inputs on the scale it was trained on.
 
     `x`: the split's inputs, shape (n_clouds, n_particles, 3).
     `split`: 'train', 'val' or 'test'; val and test need the train split processed first (FileNotFoundError otherwise).
@@ -161,11 +151,10 @@ def write_shared_test(eval_raw, output_dir):
 
     Returns nothing; writes test_streams.hdf5 and file_index.npy to <output_dir>/shared_test<N>/streams/test/, and raises ValueError if eval_raw does not hold EVAL_DATASET_SIZE streams.
 
-    The inputs are normalized with this dataset's own input stats, and the target stays raw (predictions are mapped back to it).
     The split boundary, the last 20% of the streams, is the same as in process_omnilearned.
 
     `eval_raw`: the raw HDF5 of the size-EVAL_DATASET_SIZE dataset.
-    `output_dir`: this dataset's data folder, whose streams/input_stats.npz must already exist.
+    `output_dir`: this dataset's data folder, whose streams/input_stats.npz and streams/target_stats.npz must already exist.
     """
     with h5py.File(eval_raw, 'r') as f:
         n_streams = int(f['pid'].shape[0])
@@ -177,6 +166,7 @@ def write_shared_test(eval_raw, output_dir):
 
     mean, std = load_input_stats(Path(output_dir) / "streams" / INPUT_STATS_NPZ)
     data = ((data - mean) / std).astype(data.dtype)
+    pid = standardize_target(pid, 'test', output_dir)
 
     p = Path(output_dir) / shared_test_dirname() / "streams" / "test"
     p.mkdir(parents=True, exist_ok=True)
@@ -340,8 +330,6 @@ def standardize_proxy_target(y, column, split, stats_file):
 
     Returns the z-scored target, of shape (n, 1) if `column` is set, else y's shape.
 
-    The train statistics are computed over every target column, and only then sliced to `column`, so they are the same numbers as before the column was dropped.
-
     `y`: the split's targets, shape (n, n_targets).
     `column`: the target column to keep, or None to keep all.
     `split`: 'train', 'val' or 'test'; val and test need the train split processed first (FileNotFoundError otherwise).
@@ -367,10 +355,6 @@ def process_omnilearned(input_raw, output_dir, target_columns):
     """Writes OmniLearned's train/val/test splits (3:1:1, in stream order) of the real streams or of a proxy.
 
     Returns nothing; writes, for each split, <output_dir>/streams/<split>/<split>_streams.hdf5 (data, pid, original_idx) and file_index.npy, plus the stats files.
-
-    Both read the x, y, z columns and the targets of input_raw, and normalize every split's inputs with standardize_input.
-    The real streams' target is z-scored with standardize_target (the test split keeps the raw target).
-    A proxy's target is z-scored in all three splits with standardize_proxy_target, with train-split statistics saved to streams/<name without 3d_proxy_>_stats.npz.
 
     `input_raw`: the raw HDF5 path: a raw stream file, or a raw proxy file from generate_raw_proxy.
     `output_dir`: the data folder.

@@ -1,8 +1,6 @@
 """Scores a trained DeepSets checkpoint on the shared test set (the test split of --eval_dataset_size, 10000 by default) instead of its own test split.
 
 The checkpoint is still the run's own best-val epoch, as main.py selected it.
-The model was trained with inputs and target normalized by the train-split statistics of its own --dataset_size, which are not saved anywhere, so they are recomputed here from that size's data.
-The shared test inputs are normalized with those input stats, and the predictions are mapped back to raw target units with pred * std + mean.
 Writes run_<idx>/shared_test<N>/loss_history.csv and predictions.npz, both in raw units.
 """
 import argparse
@@ -158,8 +156,7 @@ def main():
     out_path.parent.mkdir(parents=True, exist_ok=True)
     pd.DataFrame([{"Epoch": best_epoch, "Val_Loss": best_val, "Test_Loss": test_mse}]).to_csv(out_path, index=False)
 
-    # Per-stream predictions under the same keys as OmniLearned's outputs__streams_*.npz (pid is the raw target), read downstream by compute_bootstrap_shared_test.py.
-    # Unlike OmniLearned's z-scored predictions, these are already in raw units.
+    # Per-stream predictions under the same keys as OmniLearned's outputs__streams_*.npz, read downstream by compute_bootstrap_shared_test.py.
     npz_path = out_path.parent / "predictions.npz"
     np.savez(npz_path, prediction=preds, pid=y)
 

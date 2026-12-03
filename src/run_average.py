@@ -94,7 +94,7 @@ def main():
         eval_val_split = int(y_eval.shape[0] * 0.8)
         y_shared_test = y_eval[eval_val_split:]
         test_loss = np.mean((y_shared_test - mean_train) ** 2)
-        # Per-stream predictions in raw units, under the same keys as OmniLearned's outputs__streams_*.npz (pid is the raw target), read downstream by compute_bootstrap_shared_test.py.
+        # Per-stream predictions under the same keys as OmniLearned's outputs__streams_*.npz, read downstream by compute_bootstrap_shared_test.py.
         # The prediction is the train mean, repeated for every stream.
         shared_pred = np.full_like(y_shared_test, mean_train, dtype=np.float64)
 

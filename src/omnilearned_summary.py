@@ -27,12 +27,8 @@ def parse_args():
                              "test set, not just rank 0's shard.")
     parser.add_argument('--output_csv', type=str, default="./loss_history.csv")
     parser.add_argument('--target_stats', type=str, default=None,
-                        help="target_stats.npz of a downstream run's data (the train "
-                             "split's target mean/std). The model then predicts the "
-                             "z-scored target: predictions are mapped back to the raw "
-                             "target (the npz's pid stays raw) and the train/val losses "
-                             "multiplied by std^2, so every MSE in the csv is in raw "
-                             "units. Omit for proxy pretrains, whose csv stays z-scored.")
+                        help="target_stats.npz of a downstream run's data. "
+                             "Omit for proxy pretrains.")
     parser.add_argument('--ref', action='append', default=[],
                         help="Reference horizontal line on the R^2 plot. "
                              "Format 'LABEL:VAL1,VAL2,...' (one value per target). "
@@ -312,7 +308,6 @@ def main():
     if args.target_stats:
         target_mean, target_std = load_target_stats(args.target_stats)
         print(f"Target stats: mean {target_mean:.6f}, std {target_std:.6f} (from {args.target_stats})")
-        # The MSE of z-scored targets times std^2 is the MSE in raw units; the R^2 columns above are ratios of two such MSEs and need no change.
         train_losses = [v * target_std ** 2 for v in train_losses]
         val_losses = [v * target_std ** 2 for v in val_losses]
         if train_ptt is not None:
@@ -332,7 +327,7 @@ def main():
                 preds_list.append(d["prediction"])
                 targets_list.append(d["pid"])
             predictions = np.concatenate(preds_list, axis=0) * target_std + target_mean
-            targets = np.concatenate(targets_list, axis=0)
+            targets = np.concatenate(targets_list, axis=0) * target_std + target_mean
 
             if predictions.ndim == 1:
                 predictions = predictions.reshape(-1, 1)
