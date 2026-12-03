@@ -23,8 +23,9 @@ __pycache__/
 runs/
 
 # data: raw simulations (data/raw/) and rebuildable processed data (data/processed/);
-# only the placeholder that keeps data/processed/ is tracked
+# only the placeholders that keep data/raw/ and data/processed/ are tracked
 data/raw/*
+!data/raw/.gitkeep
 data/processed/*
 !data/processed/.gitkeep
 
