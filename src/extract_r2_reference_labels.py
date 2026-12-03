@@ -6,7 +6,7 @@ Anyone who downloads the raw data (e.g. from the paper's Zenodo record) can rege
 
 Usage:
     python src/extract_r2_reference_labels.py \
-        --input_raw data/raw/prog_mass_reg_dataset_10000.h5 \
+        --input_raw data/raw/streams/prog_mass_reg_dataset_10000.h5 \
         --output evaluation/prog_mass_labels_10000_test.npy
 """
 import argparse

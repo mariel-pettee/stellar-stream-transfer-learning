@@ -48,9 +48,9 @@ omnilearned_models_default=(
     "omnilearned_proxy_cube_finetune"
     "omnilearned_proxy_bounded_ball_finetune"
     "omnilearned_proxy_gaussian_ball_finetune"
-    "omnilearned_proxy_gaussian_ellipsoid_sigmax_finetune"
-    "omnilearned_proxy_bounded_ellipsoid_a_finetune"
-    "omnilearned_proxy_box_a_finetune"
+    "omnilearned_proxy_gaussian_ellipsoid_finetune"
+    "omnilearned_proxy_bounded_ellipsoid_finetune"
+    "omnilearned_proxy_box_finetune"
     "omnilearned_proxy_eigen_lambda1_finetune"
 )
 deepsets_models_default=(
@@ -97,7 +97,9 @@ eval_omnilearned() {
     # The shared test split as prepare_data.py copied it into this run's own
     # size: inputs normalized with that size's input stats, the ones the model
     # was trained on.
-    local shared_data_dir="${run_dir}/../../data/${shared_dirname}"
+    local data_dir
+    data_dir="${repo_root}/data/processed/$(basename "$(dirname "$(dirname "${run_dir}")")")"
+    local shared_data_dir="${data_dir}/${shared_dirname}"
 
     if [[ ! -f "${run_dir}/best_model_.pt" ]]; then
         echo "[skip] no checkpoint: ${run_dir}/best_model_.pt"
@@ -105,7 +107,7 @@ eval_omnilearned() {
     fi
     # Before the already-evaluated check, so a CSV left over from stale data
     # cannot pass for a result.
-    require_downstream_data "${run_dir}/../../data" || return 1
+    require_downstream_data "${data_dir}" || return 1
     if [[ -f "${out_csv}" && -z "${FORCE:-}" ]]; then
         echo "[done] ${out_csv} already exists"
         return
@@ -140,14 +142,14 @@ eval_omnilearned() {
         --json_path "${run_dir}/training_.json" \
         --npz_glob "${run_dir}/${shared_dirname}/outputs__streams_*.npz" \
         --output_csv "${out_csv}" \
-        --target_stats "${run_dir}/../../data/streams/target_stats.npz"
+        --target_stats "${data_dir}/streams/target_stats.npz"
 }
 
 eval_deepsets() {
     local dataset_size="$1"
     local model="$2"
     local idx="$3"
-    local run_dir="${repo_root}/${task_dir_prefix}${target_columns}_${dataset_size}/${model}/run_${idx}"
+    local run_dir="${repo_root}/runs/${task_dir_prefix}${target_columns}_${dataset_size}/${model}/run_${idx}"
     local out_csv="${run_dir}/${shared_dirname}/loss_history.csv"
 
     if [[ -f "${out_csv}" && -z "${FORCE:-}" ]]; then
@@ -167,7 +169,7 @@ eval_deepsets() {
 }
 
 if [[ -n "${RUN_DIR:-}" ]]; then
-    # <task>_<target_columns>_<size>/<model>/run_<idx>
+    # runs/<task>_<target_columns>_<size>/<model>/run_<idx>
     run_dir="$(cd "${RUN_DIR}" && pwd)"
     model="$(basename "$(dirname "${run_dir}")")"
     dataset_dir="$(basename "$(dirname "$(dirname "${run_dir}")")")"
@@ -188,7 +190,7 @@ fi
 for dataset_size in "${dataset_sizes[@]}"; do
     for model in "${omnilearned_models[@]}"; do
         for idx in "${run_idxs[@]}"; do
-            eval_omnilearned "${repo_root}/${task_dir_prefix}${target_columns}_${dataset_size}/${model}/run_${idx}"
+            eval_omnilearned "${repo_root}/runs/${task_dir_prefix}${target_columns}_${dataset_size}/${model}/run_${idx}"
         done
     done
     for model in "${deepsets_models[@]}"; do

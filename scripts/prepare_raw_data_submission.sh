@@ -5,7 +5,7 @@
 # TASK=subhalo generates the subhalo-perturbed dataset instead of the
 # progenitor-mass one (TASK=prog_mass by default); see prepare_raw_data.sh.
 
-cd ../data/raw
+cd ../data/raw/streams
 mkdir -p logs
 
 declare -A TIME_LIMITS
@@ -29,5 +29,5 @@ for n in "${num_streams_list[@]}"; do
     sbatch --time=${TIME_LIMITS[$n]} \
            --job-name=raw_data_${task}_${n} \
            --export=ALL,NUM_STREAMS=$n,TASK=$task \
-           ../../scripts/prepare_raw_data.sh
+           ../../../scripts/prepare_raw_data.sh
 done

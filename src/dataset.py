@@ -10,7 +10,7 @@ from exp_paths import compute_input_stats, find_label_key
 def train_target_stats(h5_path):
     """Computes the mean and std of the train split's target (the first 60%), which the model learns to predict z-scored.
 
-    Returns (mean, std) as floats, where std is the population std (np.std); these are the same numbers that prepare_data.py saves for OmniLearned in data/streams/target_stats.npz, since both use the same raw targets and split.
+    Returns (mean, std) as floats, where std is the population std (np.std); these are the same numbers that prepare_data.py saves for OmniLearned in data/processed/<dataset>/streams/target_stats.npz, since both use the same raw targets and split.
 
     `h5_path`: a deepsets_dataset.h5.
     """
@@ -23,7 +23,7 @@ def train_target_stats(h5_path):
 def train_input_stats(h5_path):
     """Computes the input statistics of the train split (the first 60%) with exp_paths.compute_input_stats.
 
-    Returns (mean, std), one entry per axis: the mean is each axis's train mean and every std is the one shared length scale; the same numbers prepare_data.py saves for OmniLearned in data/streams/input_stats.npz (same raw coordinates, same split).
+    Returns (mean, std), one entry per axis: the mean is each axis's train mean and every std is the one shared length scale; the same numbers prepare_data.py saves for OmniLearned in data/processed/<dataset>/streams/input_stats.npz (same raw coordinates, same split).
 
     `h5_path`: a deepsets_dataset.h5.
     """

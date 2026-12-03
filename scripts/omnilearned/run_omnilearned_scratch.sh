@@ -9,8 +9,7 @@
 # Launcher: torchrun. All hparams stay at OmniLearned CLI defaults (matching
 # the existing single-GPU scratch convention).
 #
-# Data: uses the shared dataset-level data dir (<target_columns>_<size>/data/),
-# referenced via --path ../../data (no per-model data/ dir).
+# Data: uses the shared dataset-level data dir, data/processed/<dataset>/ (DATA_DIR).
 #
 # Positional args:
 #   $1 : num_feat     (e.g. 3 for 3d_x_y_z)
@@ -43,8 +42,8 @@ _INVOCATION_LINE="$(printf '%q ' "$0" "$@")"
 _script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)" || _script_dir=""
 if [[ -n "${_script_dir}" && -f "${_script_dir}/../../src/write_hparams_json.py" ]]; then
     REPO_ROOT="$(cd "${_script_dir}/../.." && pwd)"
-elif [[ -n "${SLURM_SUBMIT_DIR:-}" && -f "${SLURM_SUBMIT_DIR}/../../src/write_hparams_json.py" ]]; then
-    REPO_ROOT="$(cd "${SLURM_SUBMIT_DIR}/../.." && pwd)"
+elif [[ -n "${SLURM_SUBMIT_DIR:-}" && -f "${SLURM_SUBMIT_DIR}/../../../src/write_hparams_json.py" ]]; then
+    REPO_ROOT="$(cd "${SLURM_SUBMIT_DIR}/../../.." && pwd)"
 else
     echo "ERROR: cannot locate REPO_ROOT (src/write_hparams_json.py not found)" >&2
     exit 1
@@ -64,7 +63,9 @@ fi
 # Refuse stale data (scripts/omnilearned/check_data.sh). The submitter checks
 # too, but this runner is also started directly, e.g. in a Jupyter session.
 source "${REPO_ROOT}/scripts/omnilearned/check_data.sh"
-require_downstream_data ../../data || exit 1
+# This run is runs/<dataset>/<model>/run_<idx>; its data is data/processed/<dataset>.
+DATA_DIR="${REPO_ROOT}/data/processed/$(basename "$(cd ../.. && pwd)")"
+require_downstream_data "${DATA_DIR}" || exit 1
 
 NUM_FEAT=${1:?Error: need num_feat}
 TOTAL_EPOCHS=${2:?Error: need epoch_num}
@@ -118,7 +119,7 @@ explicit = {
     "outdir":            "./",
     "save_tag":          "",
     "dataset":           "streams",
-    "path":              "../../data",
+    "path":              "${DATA_DIR}",
     "model_size":        "${SIZE}",
     "num_classes":       ${NUM_CLASSES},
     "num_feat":          int("${NUM_FEAT}"),
@@ -160,7 +161,7 @@ torchrun \
     -o ./ \
     --save-tag "" \
     --dataset streams \
-    --path ../../data \
+    --path "${DATA_DIR}" \
     --size "${SIZE}" \
     --num-classes "${NUM_CLASSES}" \
     --num-feat "${NUM_FEAT}" \
@@ -190,7 +191,7 @@ torchrun \
     -o ./ \
     --save-tag "" \
     --dataset streams \
-    --path ../../data \
+    --path "${DATA_DIR}" \
     --size "${SIZE}" \
     --num-classes "${NUM_CLASSES}" \
     --num-feat "${NUM_FEAT}" \
@@ -207,7 +208,7 @@ python3 "${REPO_ROOT}/src/omnilearned_summary.py" \
     --json_path "./training_.json" \
     --npz_glob "./outputs__streams_*.npz" \
     --output_csv "./results/loss_history.csv" \
-    --target_stats ../../data/streams/target_stats.npz \
+    --target_stats "${DATA_DIR}/streams/target_stats.npz" \
     || echo "Warning: results summary generation failed (non-fatal, training/eval already succeeded)" >&2
 
 echo "---------------------------------------"

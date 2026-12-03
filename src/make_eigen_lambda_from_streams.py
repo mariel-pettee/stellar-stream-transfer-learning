@@ -1,6 +1,6 @@
 """Builds the ``3d_x_y_z_eigenvalues_lambda{K}`` proxy (K = 1, 2 or 3) directly from the shared real-stream data.
 
-The input point clouds are exactly the 10000-size finetune data (``prog_mass_3d_x_y_z_10000/data/streams``), the same streams in the same train/val/test split; only the target changes.
+The input point clouds are exactly the 10000-size finetune data (``data/processed/prog_mass_3d_x_y_z_10000/streams``), the same streams in the same train/val/test split; only the target changes.
 Those inputs are already normalized with that train split's input stats, which are this proxy's own train stats too, so they are copied as is, together with input_stats.npz.
 The target is the K-th largest PCA spatial scale, sqrt(lambda_K), in kpc, computed from the raw coordinates in --input_raw rather than from the normalized inputs (np.cov, eigvalsh, sorted descending, sqrt).
 It is z-scored with train-split statistics.
@@ -17,8 +17,8 @@ import numpy as np
 from exp_paths import INPUT_STATS_NPZ
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-SRC_ROOT = REPO_ROOT / "prog_mass_3d_x_y_z_10000/data/streams"
-RAW_H5 = REPO_ROOT / "data/raw/prog_mass_reg_dataset_10000.h5"
+SRC_ROOT = REPO_ROOT / "data/processed/prog_mass_3d_x_y_z_10000/streams"
+RAW_H5 = REPO_ROOT / "data/raw/streams/prog_mass_reg_dataset_10000.h5"
 SPLITS = ("train", "val", "test")
 
 
@@ -51,7 +51,7 @@ def main():
     args = p.parse_args()
 
     k = args.index
-    dst_root = args.out_root / f"3d_x_y_z_eigenvalues_lambda{k}_10000/omnilearned_proxy_pretrain/data/streams"
+    dst_root = args.out_root / f"data/processed/3d_x_y_z_eigenvalues_lambda{k}_10000/streams"
     if dst_root.exists():
         raise SystemExit(f"{dst_root} already exists -- refusing to overwrite it.")
 

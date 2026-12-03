@@ -20,7 +20,7 @@ def parse_args():
     Returns the argparse namespace.
     """
     parser = argparse.ArgumentParser(description="Training script for DeepSets Regressor")
-    parser.add_argument('--h5_file', type=str, default="../../data/deepsets_dataset.h5", help="Path to the dataset")
+    parser.add_argument('--h5_file', type=str, required=True, help="Path to the dataset, data/processed/<dataset>/deepsets_dataset.h5")
     parser.add_argument('--batch_size', type=int, default=32, help="Batch size for training")
     parser.add_argument('--input_dim', type=int, default=3, help="Dimension of the input dataset")
     parser.add_argument('--lr', type=float, default=1e-3, help="Learning rate")

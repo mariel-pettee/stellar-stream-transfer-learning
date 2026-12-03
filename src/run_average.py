@@ -3,7 +3,7 @@ import h5py
 import numpy as np
 import pandas as pd
 from pathlib import Path
-from exp_paths import DEFAULT_TASK, TASKS, VALID_DATASET_SIZES, find_label_key, get_dataset_dir, get_results_dir, get_shared_test_dir
+from exp_paths import DEFAULT_TASK, TASKS, VALID_DATASET_SIZES, find_label_key, get_processed_dir, get_results_dir, get_shared_test_dir
 
 
 def parse_args():
@@ -63,7 +63,7 @@ def main():
     repo_dir = Path(__file__).resolve().parent.parent
 
     # The shared DeepSets dataset of this size; only its raw targets are used.
-    h5_path = get_dataset_dir(repo_dir, args.target_columns, args.dataset_size, args.task) / "data" / "deepsets_dataset.h5"
+    h5_path = get_processed_dir(repo_dir, args.target_columns, args.dataset_size, args.task) / "deepsets_dataset.h5"
     
     if not h5_path.exists():
         print(f"Error: H5 file not found at {h5_path}. Please run scripts/prepare_data_deepsets.sh first.")
@@ -88,7 +88,7 @@ def main():
     if args.eval_dataset_size is None:
         test_loss = np.mean((y_test - mean_train) ** 2)
     else:
-        eval_h5_path = get_dataset_dir(repo_dir, args.target_columns, args.eval_dataset_size, args.task) / "data" / "deepsets_dataset.h5"
+        eval_h5_path = get_processed_dir(repo_dir, args.target_columns, args.eval_dataset_size, args.task) / "deepsets_dataset.h5"
         with h5py.File(eval_h5_path, 'r') as f:
             y_eval = f[find_label_key(f)][:]
         eval_val_split = int(y_eval.shape[0] * 0.8)

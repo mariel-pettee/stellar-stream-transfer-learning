@@ -57,8 +57,11 @@ split.
 
 ## Folder convention
 
-Experiment results live at `<task>_<target_columns>_<dataset_size>/<model>/run_<seed_idx>/`,
-e.g. `prog_mass_3d_x_y_z_300/omnilearned_scratch/run_0/`.
+Each experiment, or dataset, has a name, `<task>_<target_columns>_<dataset_size>` (e.g.
+`prog_mass_3d_x_y_z_300`), or `<proxy>_10000` for a pretraining dataset (e.g.
+`3d_proxy_cube_10000`). Its processed data lives in `data/processed/<dataset>/`, and its
+runs in `runs/<dataset>/<model>/run_<seed_idx>/`, e.g.
+`runs/prog_mass_3d_x_y_z_300/omnilearned_scratch/run_0/`.
 
 - `task` is `prog_mass` (the paper's progenitor-mass target) or `subhalo`, set with
   `TASK` (default `prog_mass`, see [scripts/task_config.sh](scripts/task_config.sh)).
@@ -67,34 +70,37 @@ e.g. `prog_mass_3d_x_y_z_300/omnilearned_scratch/run_0/`.
   split feeds the eigenvalue proxy. These five are all
   [src/exp_paths.py](src/exp_paths.py)'s `VALID_DATASET_SIZES` accepts.
 - `target_columns` for the real-stream task is `3d_x_y_z`, the only input. The proxy
-  pretraining datasets get their own top-level dirs without a task prefix (see below).
-- **Finetune data is shared per size**, in `<task>_<target_columns>_<size>/data/`: OmniLearned's
-  `data/streams/{train,val,test}/` with `input_stats.npz` and `target_stats.npz`, plus
-  `data/shared_test10000/` (both from
+  pretraining datasets have names without a task prefix (see below).
+- **Finetune data is shared per size**, in `data/processed/<task>_<target_columns>_<size>/`: OmniLearned's
+  `streams/{train,val,test}/` with `input_stats.npz` and `target_stats.npz`, plus
+  `shared_test10000/` (both from
   [scripts/prepare_data_omnilearned.sh](scripts/prepare_data_omnilearned.sh); see
   Normalization) and
-  DeepSets' `data/deepsets_dataset.h5` (from
+  DeepSets' `deepsets_dataset.h5` (from
   [scripts/prepare_data_deepsets.sh](scripts/prepare_data_deepsets.sh)). Every model of a
-  family at that size reads the same copy; only the initial weights differ.
+  family at that size reads the same copy; only the initial weights differ. The runners
+  run inside `runs/<dataset>/<model>/run_<idx>/` and find their data as
+  `$REPO_ROOT/data/processed/<dataset>` from that path (`DATA_DIR`); `exp_paths.py` has
+  `get_processed_dir` and `get_processed_dir_of_run` for the same.
 - Path helpers in [src/exp_paths.py](src/exp_paths.py) (`dataset_key`,
   `get_loss_history_csv_path`, …) are the canonical way to construct paths — use them
   rather than f-strings.
-- `.gitignore` ignores every experiment folder (`3d_*/ prog_mass_*/ subhalo_*/`)
-  wholesale: data, checkpoints and per-run results are not tracked as files. The
+- `.gitignore` ignores `runs/` and the contents of `data/` wholesale: data, checkpoints
+  and per-run results are not tracked as files. The
   per-run results the figure notebook needs are tracked instead as one archive,
   `results_archive.tar.gz` at the repo root (about 16 MB), with the same folder layout,
   so `tar -xzf results_archive.tar.gz` at the repo root puts them in place. Being in git,
   it always matches the notebook of the same commit.
   [scripts/make_results_archive.sh](scripts/make_results_archive.sh) builds it from the
   four downstream sizes: every run's `.csv`, `.npz`, `.json` and `invocation.txt`, plus
-  each size's `data/streams/target_stats.npz` and `input_stats.npz`. Checkpoints (about
+  each size's `data/processed/<dataset>/streams/target_stats.npz` and `input_stats.npz`. Checkpoints (about
   25 GB), training data, per-run plots, logs and the subhalo task stay out. The archive is
   deterministic, so repacking unchanged results gives a byte-identical file. **Whenever
   results change, rerun the script and commit the archive with the code**; each new
   version adds a full copy to the git history, so repack only when results have settled.
-- Tracked top-level dirs: `src/`, `scripts/`, `evaluation/`, `figures/` (the paper's
-  non-result figures). Data lives in `data/`: simulated raw datasets in `data/raw/`,
-  and `data/processed/` (empty for now). Data and all
+- Tracked top-level dirs: `src/`, `scripts/`, `evaluation/`, `figures/` (every
+  figure of the paper). Data lives in `data/`: the simulated streams in `data/raw/streams/`,
+  each raw synthetic proxy in `data/raw/<proxy>/`, and `data/processed/` (empty for now). Data and all
   model weights (`*.pt`, `*.pth`, `*.h5`) are **never** committed; `.gitignore` ignores
   the contents of both data folders. The stellar-to-halo mass relation that
   [src/raw_data_generation.py](src/raw_data_generation.py) needs (the FIRE Latte/ELVIS fit
@@ -113,22 +119,29 @@ pretraining tasks stay comparable.
 | `3d_proxy_cube_10000` | `a` (edge) |
 | `3d_proxy_bounded_ball_10000` | `r` |
 | `3d_proxy_gaussian_ball_10000` | `σ` |
-| `3d_proxy_box_a_10000` | `a` (longest semi-edge) |
-| `3d_proxy_bounded_ellipsoid_a_10000` | `a` (longest semi-axis) |
-| `3d_proxy_gaussian_ellipsoid_sigmax_10000` | `σ_x` |
+| `3d_proxy_box_10000` | `a` (longest semi-edge) |
+| `3d_proxy_bounded_ellipsoid_10000` | `a` (longest semi-axis) |
+| `3d_proxy_gaussian_ellipsoid_10000` | `σ_x` |
 | `3d_x_y_z_eigenvalues_lambda1_10000` | `√λ₁` of the real-stream PCA |
 
 The six geometries come from [src/prepare_data.py](src/prepare_data.py) via
-[scripts/prepare_data_proxy_pretrain.sh](scripts/prepare_data_proxy_pretrain.sh). Each is
-drawn from its own numpy Generator, seeded with `prepare_data.py --seed` (0 by default) and
-the crc32 of its synthesis tag, so regenerating a proxy reproduces it exactly and no two
-proxies share random numbers. Three
-of them are synthesised with **3 targets** (`3d_proxy_box`, `3d_proxy_hard_ellipsoid`,
-`3d_proxy_ellipsoid`), and three `src/make_*_from_*.py` slicers cut each down to its
-longest axis. The slicers infer the repo root from
-`Path(__file__).resolve().parent.parent` and read from
-`<parent>/omnilearned_proxy_pretrain/data/streams`, where `prepare_data_proxy_pretrain.sh`
-writes.
+[scripts/prepare_data_proxy_pretrain.sh](scripts/prepare_data_proxy_pretrain.sh), in two
+steps, like the streams:
+
+1. **Raw**: `prepare_data.py --generate_proxy <proxy>` draws the point clouds and targets,
+   in raw units, into `data/raw/<proxy>/<proxy>_10000.h5`, in the layout of the raw
+   stream files (`Cartesian_data`, `pid` with a `columns` attribute). The raw proxies are
+   `PROXY_SHAPES` in `prepare_data.py`. Each is drawn from its own numpy Generator, seeded
+   with `--seed` (0 by default) and the crc32 of its seed tag, so regenerating a proxy
+   reproduces it exactly and no two proxies share random numbers. The two ellipsoids keep
+   the seed tags of their earlier names (`3d_proxy_hard_ellipsoid`, `3d_proxy_ellipsoid`)
+   so that they still draw the same numbers.
+2. **Processed**: `prepare_data.py --target_columns <proxy>` reads the raw file like a raw
+   stream file, splits it 3:1:1 and normalizes it into
+   `data/processed/<proxy>_10000/streams`. A raw proxy and its processed
+   proxy have the same name. The three anisotropic proxies (`3d_proxy_box`,
+   `3d_proxy_bounded_ellipsoid`, `3d_proxy_gaussian_ellipsoid`) have **3 targets** in the raw
+   file, one per axis. Processing keeps column 0, the longest axis (`PROXY_TARGET_COLUMN`).
 
 The eigen proxy is built separately, by
 [src/make_eigen_lambda_from_streams.py](src/make_eigen_lambda_from_streams.py)
@@ -136,27 +149,29 @@ The eigen proxy is built separately, by
 shared N=10000 finetune data, so the finetune data has to exist first. The
 script copies the finetune inputs as they are (already normalized with the N=10000 train
 split, which is the eigen proxy's own train split) and computes the √λ_K target, in kpc,
-from the **raw** coordinates in `data/raw/prog_mass_reg_dataset_10000.h5`.
+from the **raw** coordinates in `data/raw/streams/prog_mass_reg_dataset_10000.h5`.
 Note what that implies: the eigen proxy's inputs are
 the **same** 6,000 / 2,000 / 2,000 streams as the N=10000 finetune split, only relabelled.
 There is no test leakage (pretraining uses the train split only), but for the 6,000-stream
 setting it is not independent data. λ₂ / λ₃ are whitelisted in the pretrain submitter but
 are not among the paper's seven.
 
-Each proxy z-scores its labels using **train-split statistics**, persisted to
-`streams/<synthesis_tag>_stats.npz` so val/test reuse the same scaler (the slicers also
-write the sliced stats under the final name, e.g. `gaussian_ellipsoid_sigmax_stats.npz`).
+Each proxy z-scores its targets in all three splits using **train-split statistics**,
+persisted to `streams/<proxy without 3d_proxy_>_stats.npz` (e.g.
+`gaussian_ellipsoid_stats.npz`) so val/test reuse the same scaler. For the anisotropic
+proxies the statistics are computed over all three target columns and then sliced to column
+0, so they are the same numbers as with three targets.
 Its inputs are normalized with its own train split as well (`streams/input_stats.npz`, see
 Normalization). `prepare_data.py` raises `FileNotFoundError` if the train split was not
 processed first.
 
-Rotation augmentation (a random 3D rotation inside the synthesis branch) is applied to
-`ellipsoid`, `cube`, `hard_ellipsoid` and `box`. It is **not** applied to `bounded_ball`
+Rotation augmentation (a random 3D rotation in the draw function) is applied to
+`cube`, `box`, `bounded_ellipsoid` and `gaussian_ellipsoid`. It is **not** applied to `bounded_ball`
 or `gaussian_ball` (isotropic, so it would be a no-op), nor to the eigen proxy (real
 streams, already at arbitrary orientations).
 
-Proxy point clouds read `num_particles` from the raw HDF5 (4,000) rather than hardcoding
-it. Splits are `int(n*0.6)` / `int(n*0.8)`, i.e. 3:1:1.
+Proxy point clouds have `--num_particles` points (4,000 by default, as in the real
+streams). Splits are `int(n*0.6)` / `int(n*0.8)`, i.e. 3:1:1.
 
 ## Normalization
 
@@ -181,19 +196,19 @@ each proxy its own, each downstream size its own. Val and test reuse the train n
   computes the statistics, [src/exp_paths.py](src/exp_paths.py) `compute_input_stats`,
   which returns a per-axis mean and std (all that one scale) applied as
   `(x - mean) / std`. OmniLearned data stores the
-  transformed inputs and the numbers in `data/streams/input_stats.npz`
+  transformed inputs and the numbers in `streams/input_stats.npz` of its `data/processed/<dataset>/`
   ([src/prepare_data.py](src/prepare_data.py), `standardize_input`); DeepSets keeps raw
   coordinates in `deepsets_dataset.h5` and applies the same transform on the fly
   ([src/dataset.py](src/dataset.py), `train_input_stats`).
 - **Target**: the downstream target is z-scored in train and val
-  (`data/streams/target_stats.npz`); the test split keeps the raw target, and predictions
+  (`streams/target_stats.npz`); the test split keeps the raw target, and predictions
   are mapped back with `pred * std + mean` before any loss or R² is computed, so every
   reported number is in raw units. Proxy targets are z-scored in all three splits (see
   The seven proxies).
 - **Shared test set**: one set of 2,000 test streams scores every size, but each size's
   models must see its inputs transformed with that size's own input stats. So
   [scripts/prepare_data_omnilearned.sh](scripts/prepare_data_omnilearned.sh) writes, for
-  every size, `data/shared_test10000/streams/test/`: the size-10000 test split with inputs
+  every size, `data/processed/<dataset>/shared_test10000/streams/test/`: the size-10000 test split with inputs
   normalized with that size's stats and the target raw.
   [scripts/eval_shared_test10000.sh](scripts/eval_shared_test10000.sh) scores each run on
   its own size's copy, and DeepSets transforms the size-10000 `deepsets_dataset.h5` test
@@ -224,7 +239,7 @@ each proxy its own, each downstream size its own. Val and test reuse the train n
    model. All of these live in [scripts/omnilearned/](scripts/omnilearned/) and launch
    `torchrun --nproc_per_node=4 $(which omnilearned) train …` on 1 node × 4 GPUs.
    Pretrain checkpoints come either from the OmniLearned/OmniCosmos releases (placed in
-   `omnicosmos_checkpoints/`, gitignored) or from local proxy pretraining. Both the
+   `pretrained_models/`, gitignored) or from local proxy pretraining. Both the
    submitters and the runners source
    [scripts/omnilearned/check_data.sh](scripts/omnilearned/check_data.sh) and refuse to
    start unless the data is complete and in the normalized form (see Normalization), so a
@@ -299,7 +314,7 @@ skipped (`Skipping …`).
 The most coupled piece in the repo:
 
 1. **Pretrain**: `TARGET_COLUMN=<proxy> bash scripts/omnilearned/run_omnilearned_proxy_pretrain_submission.sh`
-   → `<proxy>_10000/omnilearned_proxy_pretrain/run_0/best_model_.pt`.
+   → `runs/<proxy>_10000/omnilearned_proxy_pretrain/run_0/best_model_.pt`.
    The array is `0-0` on purpose — only `run_0`'s checkpoint is consumed downstream.
 2. **Finetune**: [scripts/omnilearned/run_omnilearned_proxy_finetune_submission.sh](scripts/omnilearned/run_omnilearned_proxy_finetune_submission.sh)
    takes `PROXY_DATASET` (short tag, e.g. `bounded_ball`) and `PRETRAIN_CKPT` (absolute
@@ -308,12 +323,12 @@ The most coupled piece in the repo:
    (`PRETRAIN_TAG` defaults to `PROXY_DATASET`), then `sbatch`es the runner. The runner
    copies that file into its `run_<idx>/` every time it starts, overwriting any older
    copy, and calls `omnilearned train --fine-tune --pretrain-tag <tag>`. The OmniCosmos
-   finetunes use the same runner, with the checkpoint taken from `omnicosmos_checkpoints/`.
+   finetunes use the same runner, with the checkpoint taken from `pretrained_models/`.
 3. Every omnilearned-family model at a given `(target_columns, dataset_size)` trains on
    **identical** real-stream data — only the initial checkpoint differs — so the data dir
-   is generated **once** into `<task>_<target_columns>_<size>/data/` by
+   is generated **once** into `data/processed/<task>_<target_columns>_<size>/` by
    [scripts/prepare_data_omnilearned.sh](scripts/prepare_data_omnilearned.sh) and every
-   OmniLearned runner reads it via `--path ../../data`.
+   OmniLearned runner reads it via `--path "${DATA_DIR}"`.
 
 **Adding a new proxy** touches: [src/prepare_data.py](src/prepare_data.py) (synthesis
 branch + argparse choices), [src/proxy_gallery.py](src/proxy_gallery.py) (a `render_*` function, a panel in
@@ -397,7 +412,7 @@ finetune lets OmniLearned download it, and all four ranks download it at once.
 Occasionally one rank reads the half-written file and the job dies within about two
 minutes (`Cannot use weights_only=True with files saved in the legacy .tar format`, or
 just a rank exiting with code 1). The runner now avoids this by copying
-`omnicosmos_checkpoints/best_model_pretrain_<s|m|l>.pt` into `run_N` first when that
+`pretrained_models/best_model_pretrain_<s|m|l>.pt` into `run_N` first when that
 local copy exists, so keep it there. OmniLearned only downloads when the file is missing
 from `run_N`, so putting it in by hand also protects jobs that were submitted before
 this change (Slurm runs the copy of the script it stored at submission). Resubmitting a
@@ -462,9 +477,9 @@ come from its `_FIGURE_RUNS`, which must match the notebook's `indices`.
 ## Figure generation
 
 [evaluation/reproduce_main_figure.ipynb](evaluation/reproduce_main_figure.ipynb) is the one
-place the paper's figures and table are made. Run top to bottom, it writes into
-`evaluation/` the main figure, the appendix LaTeX table, the CSV and the two residual
-figures. It needs **no raw data**: it reads each run's `shared_test10000/bootstrap.csv` in the
+place the paper's figures and table are made. Run top to bottom, it writes the main figure and the two residual
+figures (PNG and PDF) into `figures/`, and the appendix LaTeX table and the CSV into
+`evaluation/`. It needs **no raw data**: it reads each run's `shared_test10000/bootstrap.csv` in the
 result folders (from `results_archive.tar.gz`, which its first cells check has been
 extracted, so a missing extraction stops it instead of dropping every model) and the sidecar
 `evaluation/prog_mass_labels_10000_test.npy` for `Var(y_test)`; only the two residual
@@ -548,7 +563,7 @@ Conventions inside [src/build_results_table.py](src/build_results_table.py):
 
 [src/proxy_gallery.py](src/proxy_gallery.py) writes only the paper's figure,
 `figures/gallery_combined.{png,pdf}` (its `--output_dir` default), with
-`--input_raw data/raw/prog_mass_reg_dataset_10000.h5` (required). The per-proxy galleries
+`--input_raw data/raw/streams/prog_mass_reg_dataset_10000.h5` (required). The per-proxy galleries
 and `gallery_eigen` it used to write were dropped with their code, as the paper uses none of
 them. Vocabulary there is **"target"**, never "label" — this is regression, and the repo
 (`target_columns`, `--target_model`) and the paper both use "target".

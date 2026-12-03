@@ -60,6 +60,7 @@ cd /path/to/Stream_Transfer_Learning
 cd scripts
 NUM_STREAMS_LIST="40 100 300 1000 10000" bash prepare_raw_data_submission.sh
 ```
+The stream files go to `data/raw/streams/`.
 Secondly, we need to make the raw simulation dataset suitable for training:
 ```
 cd /path/to/Stream_Transfer_Learning
@@ -69,19 +70,10 @@ bash scripts/prepare_data_deepsets.sh
 
 ### Geometry datasets
 
-Firstly, to generate the 6 geometry shapes:
+Firstly, to generate the 6 geometry shapes. The script draws each shape's raw point clouds into `data/raw/3d_proxy_<shape>/`, then splits and normalizes them for pretraining. The three anisotropic shapes (box, bounded ellipsoid, Gaussian ellipsoid) are drawn with all three axes as targets, and only the longest axis is kept as the regression target, so every shape has one target:
 ```
 cd /path/to/Stream_Transfer_Learning
-DATASET_SIZES="10000" TARGET_COLUMNS="3d_proxy_cube 3d_proxy_bounded_ball 3d_proxy_gaussian_ball 3d_proxy_ellipsoid 3d_proxy_hard_ellipsoid 3d_proxy_box" bash scripts/prepare_data_proxy_pretrain.sh
-```
-
-However, some may have in total 3 targets while some only have 1 target. So secondly, to be consistent, we adopted the long axis of the anisotropic shapes as the only regression target:
-```
-cd /path/to/Stream_Transfer_Learning
-mamba activate stream_transfer_learning
-python src/make_ellipsoid_sigmax_from_ellipsoid.py
-python src/make_bounded_ellipsoid_a_from_hard_ellipsoid.py
-python src/make_box_a_from_box.py
+bash scripts/prepare_data_proxy_pretrain.sh
 ```
 
 Thirdly, we also need to generate the stream eigenvalue dataset adapted from the stream simulations, with the longest axis as regression target:
@@ -97,7 +89,7 @@ python src/make_eigen_lambda_from_streams.py --index 1
 
 ```
 cd /path/to/Stream_Transfer_Learning
-for proxy in 3d_proxy_cube 3d_proxy_bounded_ball 3d_proxy_gaussian_ball 3d_proxy_gaussian_ellipsoid_sigmax 3d_proxy_bounded_ellipsoid_a 3d_proxy_box_a 3d_x_y_z_eigenvalues_lambda1; do
+for proxy in 3d_proxy_cube 3d_proxy_bounded_ball 3d_proxy_gaussian_ball 3d_proxy_gaussian_ellipsoid 3d_proxy_bounded_ellipsoid 3d_proxy_box 3d_x_y_z_eigenvalues_lambda1; do
     TARGET_COLUMN="$proxy" bash scripts/omnilearned/run_omnilearned_proxy_pretrain_submission.sh
 done
 ```
@@ -107,10 +99,10 @@ done
 
 ```
 cd /path/to/Stream_Transfer_Learning
-for proxy in cube bounded_ball gaussian_ball gaussian_ellipsoid_sigmax bounded_ellipsoid_a box_a eigen_lambda1; do
+for proxy in cube bounded_ball gaussian_ball gaussian_ellipsoid bounded_ellipsoid box eigen_lambda1; do
     pretrain_dir="3d_proxy_${proxy}_10000"
     [[ "$proxy" == "eigen_lambda1" ]] && pretrain_dir="3d_x_y_z_eigenvalues_lambda1_10000"
-    ckpt="$(pwd)/${pretrain_dir}/omnilearned_proxy_pretrain/run_0/best_model_.pt"
+    ckpt="$(pwd)/runs/${pretrain_dir}/omnilearned_proxy_pretrain/run_0/best_model_.pt"
 
     for s in 40 100 300 1000; do
         PROXY_DATASET="$proxy" PRETRAIN_CKPT="$ckpt" DATASET_SIZE="$s" bash scripts/omnilearned/run_omnilearned_proxy_finetune_submission.sh
@@ -177,7 +169,7 @@ tar -xzf results_archive.tar.gz
 - To generate the combined figure including the 6 geometry shapes, plus one chosen simulated stream with the largest PCA scale and the progenitor mass shown respectively:
 ```
 cd /path/to/Stream_Transfer_Learning
-python src/proxy_gallery.py --input_raw data/raw/prog_mass_reg_dataset_10000.h5
+python src/proxy_gallery.py --input_raw data/raw/streams/prog_mass_reg_dataset_10000.h5
 ```
 
 ### Other visualization figures
@@ -186,14 +178,14 @@ python src/proxy_gallery.py --input_raw data/raw/prog_mass_reg_dataset_10000.h5
 ```
 cd /path/to/Stream_Transfer_Learning
 cd figures
-python ../src/visualization.py --input_raw ../data/raw/prog_mass_reg_dataset_10000.h5 --plot_scaling
+python ../src/visualization.py --input_raw ../data/raw/streams/prog_mass_reg_dataset_10000.h5 --plot_scaling
 ```
 
 - The rendering image for one single stream inside MW
 ```
 cd /path/to/Stream_Transfer_Learning
 cd figures
-python ../src/visualization.py --input_raw ../data/raw/prog_mass_reg_dataset_10000.h5 --plot_stream_beauty --beauty_mw_potential --beauty_planes xy
+python ../src/visualization.py --input_raw ../data/raw/streams/prog_mass_reg_dataset_10000.h5 --plot_stream_beauty --beauty_mw_potential --beauty_planes xy
 ```
 
 ## Citation

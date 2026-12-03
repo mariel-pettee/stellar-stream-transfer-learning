@@ -48,9 +48,9 @@ models=(
     "omnilearned_proxy_cube_finetune"
     "omnilearned_proxy_bounded_ball_finetune"
     "omnilearned_proxy_gaussian_ball_finetune"
-    "omnilearned_proxy_gaussian_ellipsoid_sigmax_finetune"
-    "omnilearned_proxy_bounded_ellipsoid_a_finetune"
-    "omnilearned_proxy_box_a_finetune"
+    "omnilearned_proxy_gaussian_ellipsoid_finetune"
+    "omnilearned_proxy_bounded_ellipsoid_finetune"
+    "omnilearned_proxy_box_finetune"
     "omnilearned_proxy_eigen_lambda1_finetune"
     "deepsets"
     "average"
@@ -60,7 +60,7 @@ models=(
 for dataset_size in "${dataset_sizes[@]}"; do
     echo "=== dataset_size=${dataset_size} ==="
     for model in "${models[@]}"; do
-        model_dir="${repo_root}/${task_dir_prefix}${target_columns}_${dataset_size}/${model}"
+        model_dir="${repo_root}/runs/${task_dir_prefix}${target_columns}_${dataset_size}/${model}"
         [[ -d "${model_dir}" ]] || continue
         echo "[bootstrap] ${model}"
         python "${repo_root}/src/compute_bootstrap_shared_test.py" \

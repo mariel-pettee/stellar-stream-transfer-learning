@@ -16,9 +16,9 @@
 #   SBATCH_ARRAY    default 0-0 (single seed)
 #
 # Data: expected to already be in place at
-#   <repo>/<target_column>_<size>/omnilearned_proxy_pretrain/data/streams/{train,val,test}/
-# (placed there ahead of time by prepare_data_proxy_pretrain.sh plus the
-# slicer step — this wrapper does not symlink or generate data itself).
+#   <repo>/data/processed/<target_column>_<size>/streams/{train,val,test}/
+# (placed there ahead of time by prepare_data_proxy_pretrain.sh — this
+# wrapper does not symlink or generate data itself).
 #
 # Usage:
 #   TARGET_COLUMN=3d_proxy_cube \
@@ -37,11 +37,11 @@ model_suffix=${MODEL_SUFFIX:-}
 model="omnilearned_proxy_pretrain${model_suffix}"
 job_name="o_ppt${model_suffix}"
 
-run_dir="${repo_dir}/${target_column}_${dataset_size}/${model}"
+run_dir="${repo_dir}/runs/${target_column}_${dataset_size}/${model}"
 
 # Refuse stale data before queueing (the runner checks again before training).
 source "${script_dir}/check_data.sh"
-require_proxy_data "${run_dir}/data" || exit 1
+require_proxy_data "${repo_dir}/data/processed/${target_column}_${dataset_size}" || exit 1
 
 # Look up feat_num / num_classes per proxy — every unified 1-target
 # proxy maps to num_classes=1. Keep this in sync if new proxies are added.
@@ -49,9 +49,9 @@ case "${target_column}" in
     3d_proxy_cube)                       num_feat=3; num_classes=1 ;;
     3d_proxy_bounded_ball)                num_feat=3; num_classes=1 ;;
     3d_proxy_gaussian_ball)               num_feat=3; num_classes=1 ;;
-    3d_proxy_gaussian_ellipsoid_sigmax)   num_feat=3; num_classes=1 ;;
-    3d_proxy_bounded_ellipsoid_a)          num_feat=3; num_classes=1 ;;
-    3d_proxy_box_a)                        num_feat=3; num_classes=1 ;;
+    3d_proxy_gaussian_ellipsoid)   num_feat=3; num_classes=1 ;;
+    3d_proxy_bounded_ellipsoid)          num_feat=3; num_classes=1 ;;
+    3d_proxy_box)                        num_feat=3; num_classes=1 ;;
     3d_x_y_z_eigenvalues_lambda1)          num_feat=3; num_classes=1 ;;
     3d_x_y_z_eigenvalues_lambda2)          num_feat=3; num_classes=1 ;;
     3d_x_y_z_eigenvalues_lambda3)          num_feat=3; num_classes=1 ;;

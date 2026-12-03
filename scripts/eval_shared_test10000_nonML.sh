@@ -42,9 +42,9 @@ for dataset_size in "${dataset_sizes[@]}"; do
 
     echo "[eval] eigenvalue_regression @ dataset_size=${dataset_size} -> shared test${eval_dataset_size}"
     python "${repo_root}/src/eigenvalue_regression.py" \
-        --input_raw "${repo_root}/data/raw/${task_raw_prefix}_${dataset_size}.h5" \
-        --output_dir "${repo_root}/${task_dir_prefix}${target_columns}_${dataset_size}/eigenvalue_regression/run_0" \
-        --eval_input_raw "${repo_root}/data/raw/${task_raw_prefix}_${eval_dataset_size}.h5" \
+        --input_raw "${repo_root}/data/raw/streams/${task_raw_prefix}_${dataset_size}.h5" \
+        --output_dir "${repo_root}/runs/${task_dir_prefix}${target_columns}_${dataset_size}/eigenvalue_regression/run_0" \
+        --eval_input_raw "${repo_root}/data/raw/streams/${task_raw_prefix}_${eval_dataset_size}.h5" \
         --eval_dataset_size "${eval_dataset_size}"
 done
 

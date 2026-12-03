@@ -38,9 +38,13 @@ _PRETTY_MODEL_NAMES = {
     'proxy_cube':            'Cube',
     'proxy_bounded_ball':    'Bounded Ball',
     'proxy_gaussian_ball':   'Gaussian Ball',
-    'proxy_gaussian_ellipsoid_sigmax': 'Gaussian Ellipsoid',
-    'proxy_bounded_ellipsoid_a':       'Bounded Ellipsoid',
+    'proxy_box':             'Box',
+    'proxy_bounded_ellipsoid': 'Bounded Ellipsoid',
+    'proxy_gaussian_ellipsoid': 'Gaussian Ellipsoid',
+    # The names of the same three proxies in results_archive.tar.gz and the paper's CSV.
     'proxy_box_a':           'Box',
+    'proxy_bounded_ellipsoid_a': 'Bounded Ellipsoid',
+    'proxy_gaussian_ellipsoid_sigmax': 'Gaussian Ellipsoid',
     'proxy_stream_eigenvalues_lambda1': r'Real-Stream PCA ($\lambda_1$)',
     # Optional models, not in the paper's default list.
     'OmniLearned_Scratch_M': 'OmniLearned-m (Scratch)',
@@ -194,9 +198,9 @@ _SYNTHETIC_RANK = {
     'proxy_cube':               0,
     'proxy_bounded_ball':       1,
     'proxy_gaussian_ball':      2,
-    'proxy_box_a':              3,
-    'proxy_bounded_ellipsoid_a': 4,
-    'proxy_gaussian_ellipsoid_sigmax': 5,
+    'proxy_box':                3,
+    'proxy_bounded_ellipsoid':  4,
+    'proxy_gaussian_ellipsoid': 5,
 }
 
 _RANK_TABLES = {
@@ -562,7 +566,7 @@ def _seed_counts(df):
     return {ds: int(df.loc[df['Dataset'] == ds, 'n_indices'].max()) for ds in df['Dataset'].unique()}
 
 
-def generate_scatter_plot(df, save_plot_path, r2_reference_var, r2_ymin=0.0):
+def generate_scatter_plot(df, save_plot_path, r2_reference_var, r2_ymin=0.0, columns=None):
     """Draws the main figure, the test R^2 of each model at each dataset size, as PNG and PDF.
 
     Returns nothing; does nothing if df is empty.
@@ -571,6 +575,7 @@ def generate_scatter_plot(df, save_plot_path, r2_reference_var, r2_ymin=0.0):
     `save_plot_path`: the PNG path; the PDF goes next to it under the same name.
     `r2_reference_var`: Var(y_test), to turn MSE into R^2.
     `r2_ymin`: the bottom of the y-axis.
+    `columns`: the dataset keys of the x-axis columns, in order; None takes the sizes that df has. A column without rows stays empty, so a partial figure keeps the full figure's layout.
     """
     if df.empty:
         return
@@ -598,7 +603,10 @@ def generate_scatter_plot(df, save_plot_path, r2_reference_var, r2_ymin=0.0):
     plt.figure(figsize=(12, 8))
     ax = plt.gca()
 
-    datasets = df['Dataset'].unique()
+    datasets = list(columns) if columns is not None else list(df['Dataset'].unique())
+    missing = set(df['Dataset']) - set(datasets)
+    if missing:
+        raise ValueError(f"columns has no column for {sorted(missing)}")
     models = df['Model_Name'].unique()
 
     x_mapping = {ds: i for i, ds in enumerate(datasets)}
@@ -686,10 +694,14 @@ def generate_scatter_plot(df, save_plot_path, r2_reference_var, r2_ymin=0.0):
                 ax.fill_between(span, y - row[stat_col], y + row[stat_col], color=stat_grey, linewidth=0, zorder=1)
             ax.hlines(y, *span, colors=line_grey, linewidth=1.5, zorder=2)
 
-    # Each size's tick also gives its number of seeds, the most any model has at that size.
+    # Each size's tick also gives its number of seeds, the most any model has at that size; an empty column says it has no runs.
     seeds = _seed_counts(df)
+    def _seed_label(d):
+        if d not in seeds:
+            return "(no runs)"
+        return f"({seeds[d]} seed{'s' if seeds[d] > 1 else ''})"
     plt.xticks(range(len(datasets)),
-               [f"N = {_pretty_dataset_label(d)}\n({seeds[d]} seed{'s' if seeds[d] > 1 else ''})" for d in datasets],
+               [f"N = {_pretty_dataset_label(d)}\n{_seed_label(d)}" for d in datasets],
                fontsize=19, fontweight='bold')
     ax.tick_params(axis='y', labelsize=18)
 
@@ -997,7 +1009,8 @@ def _residual_panels(model_list, residual_models, residual_sizes, scatter_models
 
 
 def build_table(model_list, repo_root, epochs, indices, r2_reference_var, save_csv=None, save_scatter=None, save_latex=None, return_table_frames=False, test_csv_name="results/loss_history.csv", r2_ymin=0.0, error_column=None, combine_errors=False, task=DEFAULT_TASK,
-                save_residual=None, save_log_residual=None, residual_models=(), residual_sizes=(40, 100), residual_bins=9):
+                save_residual=None, save_log_residual=None, residual_models=(), residual_sizes=(40, 100), residual_bins=9,
+                figure_sizes=None):
     """Builds the CSV, the main figure, the appendix table and optionally the residual figure from a list of models; the notebook's entry point.
 
     Returns df_out, the CSV table (empty if no run has a result); with return_table_frames, (df_out, table_df, best_mask).
@@ -1016,6 +1029,7 @@ def build_table(model_list, repo_root, epochs, indices, r2_reference_var, save_c
     `residual_models`: the two residual figures' models, by display name, in legend order; a swept model by its base name, e.g. 'OmniLearned_Scratch', takes the lr the main figure shows.
     `residual_sizes`: their dataset sizes, one panel each, top to bottom.
     `residual_bins`: their number of equal-width true-mass bins.
+    `figure_sizes`: the dataset sizes of the main figure's columns, e.g. [40, 100, 300, 1000]; a size without results stays an empty column. None draws only the sizes with results.
     """
     if (save_residual or save_log_residual) and not residual_models:
         raise ValueError("save_residual and save_log_residual need residual_models")
@@ -1086,8 +1100,11 @@ def build_table(model_list, repo_root, epochs, indices, r2_reference_var, save_c
 
     # Main figure: R^2 per model and dataset size
     if save_scatter:
+        columns = None
+        if figure_sizes is not None:
+            columns = [dataset_key(model_list[0][0], size, task) for size in figure_sizes]
         generate_scatter_plot(pd.DataFrame(scatter_rows), save_scatter, r2_reference_var,
-                              r2_ymin=r2_ymin)
+                              r2_ymin=r2_ymin, columns=columns)
 
     # Residual figures: relative mass error and log residual against true mass for a few models, pooled over the main figure's runs.
     # Both read the same predictions, which are loaded once.

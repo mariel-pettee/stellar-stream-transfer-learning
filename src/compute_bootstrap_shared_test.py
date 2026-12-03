@@ -18,7 +18,7 @@ import numpy as np
 import pandas as pd
 from sklearn.metrics import mean_squared_error
 
-from exp_paths import (BOOTSTRAP_CSV, DEFAULT_TASK, SHARED_TEST_CSV, TARGET_STATS_NPZ, TASKS, get_run_dir,
+from exp_paths import (BOOTSTRAP_CSV, DEFAULT_TASK, SHARED_TEST_CSV, TARGET_STATS_NPZ, TASKS, get_processed_dir_of_run, get_run_dir,
                        get_target_stats_path, load_target_stats, shared_test_dirname)
 
 
@@ -90,9 +90,9 @@ def parse_args():
     p.add_argument('--dataset_size', type=int)
     p.add_argument('--target_model', type=str)
     p.add_argument('--run_dir', type=str, default=None,
-                    help="One <task>_<target_columns>_<size>/<model>/run_<idx> dir instead of "
+                    help="One runs/<task>_<target_columns>_<size>/<model>/run_<idx> dir instead of "
                          "--dataset_size/--target_model/--run_idxs; its target stats are read "
-                         "from ../../data/streams/.")
+                         "from its dataset's data/processed/<dataset>/streams/.")
     p.add_argument('--run_idxs', nargs='+', type=int, default=[0],
                     help="Which run(s) to bootstrap (default: just run_0 -- bootstrap "
                          "fixes a single trained model, it's not a cross-seed statistic).")
@@ -113,7 +113,7 @@ def main():
     if args.run_dir:
         run_dir = Path(args.run_dir).resolve()
         idx = int(re.fullmatch(r"run_(\d+)", run_dir.name).group(1))
-        runs = [(idx, run_dir, run_dir.parent.parent / "data" / "streams" / TARGET_STATS_NPZ)]
+        runs = [(idx, run_dir, get_processed_dir_of_run(run_dir) / "streams" / TARGET_STATS_NPZ)]
     else:
         if args.dataset_size is None or args.target_model is None:
             raise SystemExit("Give --dataset_size and --target_model, or --run_dir")

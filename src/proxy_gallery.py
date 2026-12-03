@@ -78,7 +78,7 @@ def synth_ellipsoid(sigmas, n_particles, rng, rotated=False):
 
     Returns (points, R): the (n_particles, 3) points and the rotation applied (the identity if not rotated).
 
-    `sigmas`: (sigma_x, sigma_y, sigma_z); sigma_x is the gaussian_ellipsoid_sigmax target.
+    `sigmas`: (sigma_x, sigma_y, sigma_z); sigma_x is the gaussian_ellipsoid target.
     `n_particles`, `rng`, `rotated`: as in synth_cube.
     """
     sx, sy, sz = sigmas
@@ -127,7 +127,7 @@ def synth_hard_ellipsoid(semi_axes, n_particles, rng, rotated=False):
 
     Returns (points, R): the (n_particles, 3) points and the rotation applied (the identity if not rotated).
 
-    `semi_axes`: (a, b, c); a is the bounded_ellipsoid_a target.
+    `semi_axes`: (a, b, c); a is the bounded_ellipsoid target.
     `n_particles`, `rng`, `rotated`: as in synth_cube.
     """
     a, b, c = semi_axes
@@ -144,7 +144,7 @@ def synth_box(semi_edges, n_particles, rng, rotated=False):
 
     Returns (points, R): the (n_particles, 3) points and the rotation applied (the identity if not rotated).
 
-    `semi_edges`: (a, b, c), the half edge lengths; a is the box_a target.
+    `semi_edges`: (a, b, c), the half edge lengths; a is the box target.
     `n_particles`, `rng`, `rotated`: as in synth_cube.
     """
     a, b, c = semi_edges
@@ -357,7 +357,7 @@ def render_cube_sample(ax, a, n_particles, rng, rotated=False, half_extent=None)
 def render_ellipsoid_sample(ax, sigmas, n_particles, rng, rotated=False, half_extent=None):
     """Draws one Gaussian-ellipsoid sample with its 2-sigma wireframe and half-axes.
 
-    The cloud is genuinely 3D and anisotropic, but only sigma_x (dim 0) is the gaussian_ellipsoid_sigmax target, so the sigma_y and sigma_z axes are muted.
+    The cloud is genuinely 3D and anisotropic, but only sigma_x (dim 0) is the gaussian_ellipsoid target, so the sigma_y and sigma_z axes are muted.
 
     Returns nothing.
 
@@ -446,7 +446,7 @@ def render_gaussian_ball_sample(ax, sigma, n_particles, rng, half_extent=None):
 def render_hard_ellipsoid_sample(ax, semi_axes, n_particles, rng, rotated=False, half_extent=None):
     """Draws one bounded-ellipsoid sample with its boundary wireframe and semi-axes.
 
-    The cloud is genuinely 3D and anisotropic, but only a (dim 0, the longest semi-axis) is the bounded_ellipsoid_a target, so the b and c axes are muted.
+    The cloud is genuinely 3D and anisotropic, but only a (dim 0, the longest semi-axis) is the bounded_ellipsoid target, so the b and c axes are muted.
 
     Returns nothing.
 
@@ -475,7 +475,7 @@ def render_hard_ellipsoid_sample(ax, semi_axes, n_particles, rng, rotated=False,
 def render_box_sample(ax, semi_edges, n_particles, rng, rotated=False, half_extent=None):
     """Draws one box sample with its wireframe edges and semi-edges.
 
-    The cloud is genuinely 3D and anisotropic, but only a (dim 0, the longest semi-edge) is the box_a target, so the b and c axes are muted.
+    The cloud is genuinely 3D and anisotropic, but only a (dim 0, the longest semi-edge) is the box target, so the b and c axes are muted.
 
     Returns nothing.
 
@@ -594,11 +594,11 @@ def make_combined_gallery(output_path, input_raw, stream_idx=0, num_particles=40
     BOX_ZOOM = 1.18
     PANEL_NAMES = {
         'cube':                     'Cube',
-        'box_a':                    'Box',
+        'box':                    'Box',
         'bounded_ball':             'Bounded Ball',
-        'bounded_ellipsoid_a':      'Bounded Ellipsoid',
+        'bounded_ellipsoid':      'Bounded Ellipsoid',
         'gaussian_ball':            'Gaussian Ball',
-        'gaussian_ellipsoid_sigmax': 'Gaussian Ellipsoid',
+        'gaussian_ellipsoid': 'Gaussian Ellipsoid',
         'stream_pca':               'Real-Stream PCA',
         'stream_target':            'Target Stream',
     }
@@ -606,7 +606,7 @@ def make_combined_gallery(output_path, input_raw, stream_idx=0, num_particles=40
     # The row labels describe the synthetic columns only; the stream column is set apart by a line.
     ROW_LABELS  = ['1D target\nIsotropic', '1D target\nAnisotropic']
     GRID = [('cube',  'bounded_ball',          'gaussian_ball',             'stream_pca'),
-            ('box_a', 'bounded_ellipsoid_a',   'gaussian_ellipsoid_sigmax', 'stream_target')]
+            ('box', 'bounded_ellipsoid',   'gaussian_ellipsoid', 'stream_target')]
 
     fig = plt.figure(figsize=(12, 6.4))
     # A narrow empty column before the stream column holds the separating line, and room for labels that reach past the last synthetic panel.
@@ -620,19 +620,19 @@ def make_combined_gallery(output_path, input_raw, stream_idx=0, num_particles=40
         'cube':          lambda ax: render_cube_sample(
                              ax, CUBE_A, num_particles, rng,
                              rotated=rotated, half_extent=HALF_EXTENT),
-        'box_a':         lambda ax: render_box_sample(
+        'box':         lambda ax: render_box_sample(
                              ax, BOX_EDGES, num_particles, rng,
                              rotated=rotated, half_extent=HALF_EXTENT),
         'bounded_ball':  lambda ax: render_ball_sample(
                              ax, BALL_R, num_particles, rng,
                              half_extent=HALF_EXTENT),
-        'bounded_ellipsoid_a': lambda ax: render_hard_ellipsoid_sample(
+        'bounded_ellipsoid': lambda ax: render_hard_ellipsoid_sample(
                              ax, HELL_AXES, num_particles, rng,
                              rotated=rotated, half_extent=HALF_EXTENT),
         'gaussian_ball': lambda ax: render_gaussian_ball_sample(
                              ax, GBALL_SIGMA, num_particles, rng,
                              half_extent=HALF_EXTENT),
-        'gaussian_ellipsoid_sigmax': lambda ax: render_ellipsoid_sample(
+        'gaussian_ellipsoid': lambda ax: render_ellipsoid_sample(
                              ax, GELL_SIGMAS, num_particles, rng,
                              rotated=rotated, half_extent=HALF_EXTENT),
         'stream_pca':    lambda ax: render_eigen_sample(ax, stream_points),
@@ -686,7 +686,7 @@ def parse_args():
     """
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--input_raw', required=True,
-                    help='Raw HDF5 with Cartesian_data and pid, for the stream column, e.g. data/raw/prog_mass_reg_dataset_10000.h5.')
+                    help='Raw HDF5 with Cartesian_data and pid, for the stream column, e.g. data/raw/streams/prog_mass_reg_dataset_10000.h5.')
     ap.add_argument('--output_dir', default='figures')
     ap.add_argument('--num_particles', type=int, default=4000)
     ap.add_argument('--seed', type=int, default=0)

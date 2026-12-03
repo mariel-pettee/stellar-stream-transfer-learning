@@ -15,7 +15,7 @@ import pandas as pd
 import torch
 
 from dataset import train_input_stats, train_target_stats
-from exp_paths import DEFAULT_TASK, TASKS, find_label_key, get_dataset_dir, get_run_dir, get_shared_test_dir, validate_dataset_size
+from exp_paths import DEFAULT_TASK, TASKS, find_label_key, get_processed_dir, get_run_dir, get_shared_test_dir, validate_dataset_size
 from model import DeepSetsRegressor
 
 
@@ -56,15 +56,15 @@ def hidden_dim_from_checkpoint(state_dict, override):
 
 
 def shared_deepsets_h5(repo_root, target_columns, dataset_size, task):
-    """Gives the path of one size's DeepSets dataset, a single copy shared by every DeepSets run at that size (like OmniLearned's data/streams/).
+    """Gives the path of one size's DeepSets dataset, a single copy shared by every DeepSets run at that size (like OmniLearned's streams/ next to it).
 
-    Returns <task>_<target_columns>_<size>/data/deepsets_dataset.h5 under repo_root.
+    Returns data/processed/<task>_<target_columns>_<size>/deepsets_dataset.h5 under repo_root.
 
     `repo_root`: the repo root, where the experiment folders are.
     `target_columns`, `dataset_size`: pick the experiment folder, e.g. 3d_x_y_z and 1000.
     `task`: 'prog_mass' or 'subhalo', the experiment folder prefix.
     """
-    return get_dataset_dir(repo_root, target_columns, dataset_size, task) / "data" / "deepsets_dataset.h5"
+    return get_processed_dir(repo_root, target_columns, dataset_size, task) / "deepsets_dataset.h5"
 
 
 def load_test_split(h5_path):

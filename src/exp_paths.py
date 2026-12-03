@@ -6,7 +6,7 @@ import numpy as np
 VALID_DATASET_SIZES = (40, 100, 300, 1000, 10000)
 
 # Regression tasks.
-# dir_prefix goes in front of the experiment folder name (<dir_prefix><target_columns>_<size>/), raw_prefix names data/raw/<raw_prefix>_<size>.h5, and label_key is the name of the target dataset in deepsets_dataset.h5.
+# dir_prefix goes in front of the experiment folder name (<dir_prefix><target_columns>_<size>), raw_prefix names data/raw/streams/<raw_prefix>_<size>.h5, and label_key is the name of the target dataset in deepsets_dataset.h5.
 # scripts/task_config.sh mirrors the first two.
 TASKS = {
     "prog_mass": {"dir_prefix": "prog_mass_", "raw_prefix": "prog_mass_reg_dataset", "label_key": "Log_Prog_Mass"},
@@ -18,16 +18,21 @@ LABEL_KEYS = tuple(t["label_key"] for t in TASKS.values())
 # Pretraining datasets (the synthetic proxies and the stream-eigenvalue proxy) belong to no downstream task, so their folders never get a task prefix.
 PRETRAIN_COLUMN_PREFIXES = ("3d_proxy_", "3d_x_y_z_eigenvalues")
 
+# Processed data and runs live in two separate trees under the repo root, each with one folder per dataset_key:
+# data/processed/<dataset_key>/ (written by the data-preparation scripts) and runs/<dataset_key>/<model>/run_<idx>/.
+PROCESSED_DIR = Path("data") / "processed"
+RUNS_DIR = "runs"
+
 # Every downstream model is also scored on one shared test set, the test split of this dataset size.
 # Each run keeps everything from that evaluation in run_<idx>/shared_test<N>/: the predictions (outputs__streams_0.npz for OmniLearned, predictions.npz otherwise), loss_history.csv and bootstrap.csv.
-# OmniLearned reads that test split from its own size's data/shared_test<N>/, a copy whose inputs are normalized with that size's input stats.
+# OmniLearned reads that test split from its own size's data/processed/<dataset_key>/shared_test<N>/, a copy whose inputs are normalized with that size's input stats.
 EVAL_DATASET_SIZE = 10000
 SHARED_TEST_CSV = "loss_history.csv"
 BOOTSTRAP_CSV = "bootstrap.csv"
 
 # Inputs and targets are normalized with each dataset's own train split, never with another dataset's.
 # The inputs x, y, z are shifted by each axis's train mean and divided by one length scale shared by all three axes, so shapes stay undistorted.
-# Every split, test included, is transformed; input_stats.npz in data/streams/ holds the per-axis mean and std (all that one scale).
+# Every split, test included, is transformed; input_stats.npz in <processed dir>/streams/ holds the per-axis mean and std (all that one scale).
 # The downstream target is z-scored in train and val only; test keeps the raw target, and predictions are mapped back with target_stats.npz before scoring.
 INPUT_STATS_NPZ = "input_stats.npz"
 TARGET_STATS_NPZ = "target_stats.npz"
@@ -75,15 +80,28 @@ def dataset_key(target_columns, dataset_size, task=DEFAULT_TASK):
     return f"{prefix}{target_columns}_{size}"
 
 
-def get_dataset_dir(repo_root, target_columns, dataset_size, task=DEFAULT_TASK):
-    """Gives the dataset folder, <repo_root>/<dataset_key>/.
+def get_processed_dir(repo_root, target_columns, dataset_size, task=DEFAULT_TASK):
+    """Gives a dataset's processed-data folder, <repo_root>/data/processed/<dataset_key>/.
+
+    It holds streams/ (the OmniLearned splits and stats), and for a downstream dataset also shared_test<N>/ and deepsets_dataset.h5.
 
     Returns a Path.
 
     `repo_root`: the repo root.
     `target_columns`, `dataset_size`, `task`: as in dataset_key.
     """
-    return Path(repo_root) / dataset_key(target_columns, dataset_size, task)
+    return Path(repo_root) / PROCESSED_DIR / dataset_key(target_columns, dataset_size, task)
+
+
+def get_dataset_dir(repo_root, target_columns, dataset_size, task=DEFAULT_TASK):
+    """Gives a dataset's runs folder, <repo_root>/runs/<dataset_key>/, which holds one folder per model.
+
+    Returns a Path.
+
+    `repo_root`: the repo root.
+    `target_columns`, `dataset_size`, `task`: as in dataset_key.
+    """
+    return Path(repo_root) / RUNS_DIR / dataset_key(target_columns, dataset_size, task)
 
 
 def get_model_dir(repo_root, target_columns, dataset_size, target_model, task=DEFAULT_TASK):
@@ -100,11 +118,11 @@ def get_model_dir(repo_root, target_columns, dataset_size, target_model, task=DE
 def get_target_stats_path(repo_root, target_columns, dataset_size, task=DEFAULT_TASK):
     """Gives the path of a dataset's target_stats.npz, the train split's target mean and std.
 
-    Returns <dataset dir>/data/streams/target_stats.npz as a Path.
+    Returns <processed dir>/streams/target_stats.npz as a Path.
 
-    `repo_root`, `target_columns`, `dataset_size`, `task`: as in get_dataset_dir.
+    `repo_root`, `target_columns`, `dataset_size`, `task`: as in get_processed_dir.
     """
-    return get_dataset_dir(repo_root, target_columns, dataset_size, task) / "data" / "streams" / TARGET_STATS_NPZ
+    return get_processed_dir(repo_root, target_columns, dataset_size, task) / "streams" / TARGET_STATS_NPZ
 
 
 def load_target_stats(path):
@@ -143,14 +161,15 @@ def load_input_stats(path):
     return stats["mean"], stats["std"]
 
 
-def get_data_dir(repo_root, target_columns, dataset_size, target_model, task=DEFAULT_TASK):
-    """Gives a model's own data folder, <model dir>/data/.
+def get_processed_dir_of_run(run_dir):
+    """Gives the processed-data folder that a run folder trains on, from the run folder's own path.
 
-    Returns a Path.
+    Returns <repo_root>/data/processed/<dataset_key>/ as a Path, for run_dir = <repo_root>/runs/<dataset_key>/<model>/run_<idx>.
 
-    `repo_root`, `target_columns`, `dataset_size`, `target_model`, `task`: as in get_model_dir.
+    `run_dir`: a run folder.
     """
-    return get_model_dir(repo_root, target_columns, dataset_size, target_model, task) / "data"
+    run_dir = Path(run_dir).resolve()
+    return run_dir.parents[3] / PROCESSED_DIR / run_dir.parents[1].name
 
 
 def get_run_dir(repo_root, target_columns, dataset_size, target_model, run_idx, task=DEFAULT_TASK):

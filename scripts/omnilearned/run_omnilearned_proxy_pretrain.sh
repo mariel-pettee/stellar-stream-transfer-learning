@@ -42,8 +42,8 @@ _INVOCATION_LINE="$(printf '%q ' "$0" "$@")"
 _script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)" || _script_dir=""
 if [[ -n "${_script_dir}" && -f "${_script_dir}/../../src/write_hparams_json.py" ]]; then
     REPO_ROOT="$(cd "${_script_dir}/../.." && pwd)"
-elif [[ -n "${SLURM_SUBMIT_DIR:-}" && -f "${SLURM_SUBMIT_DIR}/../../src/write_hparams_json.py" ]]; then
-    REPO_ROOT="$(cd "${SLURM_SUBMIT_DIR}/../.." && pwd)"
+elif [[ -n "${SLURM_SUBMIT_DIR:-}" && -f "${SLURM_SUBMIT_DIR}/../../../src/write_hparams_json.py" ]]; then
+    REPO_ROOT="$(cd "${SLURM_SUBMIT_DIR}/../../.." && pwd)"
 else
     echo "ERROR: cannot locate REPO_ROOT (src/write_hparams_json.py not found)" >&2
     exit 1
@@ -63,7 +63,9 @@ fi
 # Refuse stale data (scripts/omnilearned/check_data.sh). The submitter checks
 # too, but this runner is also started directly, e.g. in a Jupyter session.
 source "${REPO_ROOT}/scripts/omnilearned/check_data.sh"
-require_proxy_data ../data || exit 1
+# This run is runs/<dataset>/<model>/run_<idx>; its data is data/processed/<dataset>.
+DATA_DIR="${REPO_ROOT}/data/processed/$(basename "$(cd ../.. && pwd)")"
+require_proxy_data "${DATA_DIR}" || exit 1
 
 NUM_FEAT=${1:?Error: need num_feat}
 NUM_CLASSES=${2:?Error: need num_classes}
@@ -114,7 +116,7 @@ explicit = {
     "outdir":            "./",
     "save_tag":          "",
     "dataset":           "streams",
-    "path":              "../data",
+    "path":              "${DATA_DIR}",
     "model_size":        "${SIZE}",
     "num_classes":       int("${NUM_CLASSES}"),
     "num_feat":          int("${NUM_FEAT}"),
@@ -155,7 +157,7 @@ torchrun \
     -o ./ \
     --save-tag "" \
     --dataset streams \
-    --path ../data \
+    --path "${DATA_DIR}" \
     --size "${SIZE}" \
     --num-classes "${NUM_CLASSES}" \
     --num-feat "${NUM_FEAT}" \
@@ -185,7 +187,7 @@ torchrun \
     -o ./ \
     --save-tag "" \
     --dataset streams \
-    --path ../data \
+    --path "${DATA_DIR}" \
     --size "${SIZE}" \
     --num-classes "${NUM_CLASSES}" \
     --num-feat "${NUM_FEAT}" \

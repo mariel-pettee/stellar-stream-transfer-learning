@@ -23,9 +23,9 @@ target_models_default=(
     "omnilearned_proxy_cube_finetune"
     "omnilearned_proxy_bounded_ball_finetune"
     "omnilearned_proxy_gaussian_ball_finetune"
-    "omnilearned_proxy_gaussian_ellipsoid_sigmax_finetune"
-    "omnilearned_proxy_bounded_ellipsoid_a_finetune"
-    "omnilearned_proxy_box_a_finetune"
+    "omnilearned_proxy_gaussian_ellipsoid_finetune"
+    "omnilearned_proxy_bounded_ellipsoid_finetune"
+    "omnilearned_proxy_box_finetune"
     "omnilearned_proxy_eigen_lambda1_finetune"
 )
 
@@ -35,9 +35,9 @@ proxy_pretrain_columns_default=(
     "3d_proxy_cube"
     "3d_proxy_bounded_ball"
     "3d_proxy_gaussian_ball"
-    "3d_proxy_gaussian_ellipsoid_sigmax"
-    "3d_proxy_bounded_ellipsoid_a"
-    "3d_proxy_box_a"
+    "3d_proxy_gaussian_ellipsoid"
+    "3d_proxy_bounded_ellipsoid"
+    "3d_proxy_box"
     "3d_x_y_z_eigenvalues_lambda1"
 )
 proxy_pretrain_models_default=(
@@ -99,8 +99,8 @@ for dataset_size in "${dataset_sizes[@]}"; do
     for col in "${target_columns[@]}"; do
         for model in "${target_models[@]}"; do
             for idx in "${run_indices[@]}"; do
-                run_summary "../${task_dir_prefix}${col}_${dataset_size}/${model}/run_${idx}" \
-                    "../${task_dir_prefix}${col}_${dataset_size}/data/streams/target_stats.npz"
+                run_summary "../runs/${task_dir_prefix}${col}_${dataset_size}/${model}/run_${idx}" \
+                    "../data/processed/${task_dir_prefix}${col}_${dataset_size}/streams/target_stats.npz"
             done
         done
     done
@@ -110,7 +110,7 @@ done
 for col in "${proxy_pretrain_columns[@]}"; do
     for model in "${proxy_pretrain_models[@]}"; do
         for idx in "${run_indices[@]}"; do
-            run_summary "../${col}_${proxy_pretrain_size}/${model}/run_${idx}"
+            run_summary "../runs/${col}_${proxy_pretrain_size}/${model}/run_${idx}"
         done
     done
 done

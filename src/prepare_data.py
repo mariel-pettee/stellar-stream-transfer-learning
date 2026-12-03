@@ -1,5 +1,6 @@
-"""Prepares one dataset's training data: the real streams or a synthesized proxy for OmniLearned, or the real streams for DeepSets.
+"""Prepares one dataset's training data: the real streams or a synthetic proxy for OmniLearned, or the real streams for DeepSets.
 
+It also draws the raw synthetic proxies (--generate_proxy), which it then processes like the raw stream files.
 The OmniLearned data is split 3:1:1 into train/val/test in stream order, with inputs normalized and targets z-scored with train-split statistics (the real streams' test target stays raw).
 It is run by scripts/prepare_data_omnilearned.sh, scripts/prepare_data_proxy_pretrain.sh and scripts/prepare_data_deepsets.sh.
 """
@@ -13,7 +14,7 @@ from tqdm import tqdm
 import sys
 import zlib
 from exp_paths import (DEFAULT_TASK, EVAL_DATASET_SIZE, INPUT_STATS_NPZ, TARGET_STATS_NPZ, TASKS, VALID_DATASET_SIZES,
-                       compute_input_stats, dataset_key, get_data_dir, load_input_stats, shared_test_dirname)
+                       compute_input_stats, dataset_key, load_input_stats, shared_test_dirname)
 
 # The --target_columns of the real streams (the downstream tasks, not the proxies), whose inputs are the x, y, z columns of the raw Cartesian_data.
 REAL_STREAM_COLUMNS = ('3d_x_y_z',)
@@ -26,23 +27,35 @@ def parse_args():
     Returns the argparse Namespace.
     """
     parser = argparse.ArgumentParser()
-    parser.add_argument('--input_raw', type=str, required=True)
-    parser.add_argument('--output_root', type=str, default="..", help="Repository root for output datasets")
+    parser.add_argument('--input_raw', type=str, help="Raw HDF5 to process: a raw stream file or a raw proxy file")
+    parser.add_argument('--output_dir', type=str,
+                        help="Data folder to write, e.g. data/processed/prog_mass_3d_x_y_z_40 (the scripts write to a temporary folder and move it into place)")
     parser.add_argument('--dataset_size', type=int, choices=VALID_DATASET_SIZES, required=True)
-    parser.add_argument('--target_model', type=str, choices=['deepsets', 'omnilearned'], required=True)
-    parser.add_argument('--output_model', type=str, default="", help="Optional model folder name override for saving outputs")
+    parser.add_argument('--target_model', type=str, choices=['deepsets', 'omnilearned'])
     parser.add_argument('--task', type=str, choices=list(TASKS), default=DEFAULT_TASK,
                         help="Regression task: sets the output folder prefix and the DeepSets label key")
-    parser.add_argument('--target_columns', type=str, choices=['3d_x_y_z', '3d_proxy_ellipsoid', '3d_proxy_cube', '3d_proxy_bounded_ball', '3d_proxy_gaussian_ball', '3d_proxy_hard_ellipsoid', '3d_proxy_box'], required=True)
+    parser.add_argument('--target_columns', type=str, choices=['3d_x_y_z', *PROXY_TARGET_COLUMN])
     parser.add_argument('--shared_test_raw', type=str, default=None,
                         help=f"Raw HDF5 of the size-{EVAL_DATASET_SIZE} dataset. With a real-stream "
                              f"--target_columns, also writes its test split, with inputs normalized with "
-                             f"this dataset's input stats, to data/{shared_test_dirname()}/ for the "
+                             f"this dataset's input stats, to <output_dir>/{shared_test_dirname()}/ for the "
                              f"shared-test evaluation")
+    parser.add_argument('--generate_proxy', type=str, choices=list(PROXY_SHAPES), default=None,
+                        help="Instead of processing, draw this raw proxy (--dataset_size point clouds) "
+                             "and write it to --output_raw")
+    parser.add_argument('--output_raw', type=str, default=None, help="Output HDF5 of --generate_proxy")
+    parser.add_argument('--num_particles', type=int, default=4000,
+                        help="Points per cloud of --generate_proxy (4000, as in the real streams)")
     parser.add_argument('--seed', type=int, default=0,
-                        help="base seed of the proxy synthesis, combined with the proxy's tag; the real streams ignore it")
+                        help="Base seed of --generate_proxy, combined with the proxy's seed tag")
 
     args = parser.parse_args()
+    if args.generate_proxy:
+        if not args.output_raw:
+            parser.error("--generate_proxy needs --output_raw")
+        return args
+    if not (args.input_raw and args.target_model and args.target_columns and args.output_dir):
+        parser.error("processing needs --input_raw, --target_model, --target_columns and --output_dir")
     if args.target_model == 'deepsets' and args.target_columns not in REAL_STREAM_COLUMNS:
         print(f"[INFO] Skipping: DeepSets data exists only for the real streams, not columns='{args.target_columns}'.")
         sys.exit(0)
@@ -175,387 +188,250 @@ def write_shared_test(eval_raw, output_dir):
     print(f"Created {p / 'test_streams.hdf5'}: shared test split, indices {start} to {n_streams - 1}")
 
 
-def process_omnilearned(input_raw, output_dir, target_columns, seed=0):
-    """Writes OmniLearned's train/val/test splits (3:1:1, in stream order) of the real streams or of a synthesized proxy.
+def _random_rotation(rng):
+    """Draws a random 3D rotation: Rz @ Ry @ Rx, with the three angles uniform in [0, 2*pi).
+
+    Returns the 3x3 rotation matrix.
+
+    `rng`: the proxy's numpy Generator.
+    """
+    theta = rng.uniform(0, 2 * np.pi, 3)
+    rx = np.array([[1, 0, 0],
+                   [0, np.cos(theta[0]), -np.sin(theta[0])],
+                   [0, np.sin(theta[0]), np.cos(theta[0])]])
+    ry = np.array([[np.cos(theta[1]), 0, np.sin(theta[1])],
+                   [0, 1, 0],
+                   [-np.sin(theta[1]), 0, np.cos(theta[1])]])
+    rz = np.array([[np.cos(theta[2]), -np.sin(theta[2]), 0],
+                   [np.sin(theta[2]), np.cos(theta[2]), 0],
+                   [0, 0, 1]])
+    return rz @ ry @ rx
+
+
+# Each _draw_* function draws one point cloud of a synthetic proxy.
+# Each returns (targets, points): the shape's parameters, and the (n, 3) point cloud.
+
+def _draw_cube(rng, n):
+    """A cube of edge a, uniform inside, randomly rotated; target a."""
+    a = rng.uniform(0.5, 50.0)
+    points = rng.uniform(-a / 2.0, a / 2.0, size=(n, 3))
+    return [a], points @ _random_rotation(rng).T
+
+
+def _draw_bounded_ball(rng, n):
+    """A ball of radius r, uniform inside (directions from normalized Gaussians, radii r * U^(1/3)); target r."""
+    r = rng.uniform(0.5, 30.0)
+    dirs = rng.normal(size=(n, 3))
+    dirs /= np.linalg.norm(dirs, axis=1, keepdims=True)
+    radii = r * rng.uniform(0.0, 1.0, size=n) ** (1.0 / 3.0)
+    return [r], dirs * radii[:, None]
+
+
+def _draw_gaussian_ball(rng, n):
+    """An isotropic Gaussian with the same sigma on all three axes; target sigma."""
+    sigma = rng.uniform(0.5, 30.0)
+    return [sigma], rng.normal(0.0, sigma, size=(n, 3))
+
+
+def _draw_box(rng, n):
+    """A box of semi-edges a > b > c, uniform inside, randomly rotated; targets a, b, c.
+
+    Its ranges are bounded_ellipsoid's, so box vs bounded_ellipsoid is a clean cornered-vs-smooth ablation with the same maximum extent per axis.
+    """
+    a = rng.uniform(10.0, 30.0)
+    b = rng.uniform(1.0, 5.0)
+    c = rng.uniform(0.1, 2.0)
+    points = np.stack([
+        rng.uniform(-a, a, n),
+        rng.uniform(-b, b, n),
+        rng.uniform(-c, c, n),
+    ], axis=1)
+    return [a, b, c], points @ _random_rotation(rng).T
+
+
+def _draw_bounded_ellipsoid(rng, n):
+    """An ellipsoid of semi-axes a > b > c, uniform inside, randomly rotated; targets a, b, c.
+
+    Points are uniform in the unit ball, then scaled per axis, which keeps them uniform because a diagonal scaling has a constant Jacobian.
+    Its ranges are gaussian_ellipsoid's, so the two are a clean hard-vs-soft ablation.
+    """
+    a = rng.uniform(10.0, 30.0)
+    b = rng.uniform(1.0, 5.0)
+    c = rng.uniform(0.1, 2.0)
+    dirs = rng.normal(size=(n, 3))
+    dirs /= np.linalg.norm(dirs, axis=1, keepdims=True)
+    radii = rng.uniform(0.0, 1.0, size=n) ** (1.0 / 3.0)
+    points = dirs * radii[:, None] * np.array([a, b, c])
+    return [a, b, c], points @ _random_rotation(rng).T
+
+
+def _draw_gaussian_ellipsoid(rng, n):
+    """A Gaussian with sigma_x > sigma_y > sigma_z, randomly rotated; targets sigma_x, sigma_y, sigma_z."""
+    sigma_x = rng.uniform(10.0, 30.0)
+    sigma_y = rng.uniform(1.0, 5.0)
+    sigma_z = rng.uniform(0.1, 2.0)
+    x = rng.normal(0, sigma_x, n)
+    y = rng.normal(0, sigma_y, n)
+    z = rng.normal(0, sigma_z, n)
+    points = np.vstack((x, y, z)).T
+    return [sigma_x, sigma_y, sigma_z], points @ _random_rotation(rng).T
+
+
+# The raw synthetic proxies: name -> (seed tag, target names, draw function).
+# The seed tag seeds the proxy's generator (see generate_raw_proxy). The two ellipsoids keep the
+# tags of their earlier names (3d_proxy_hard_ellipsoid, 3d_proxy_ellipsoid), so they still draw
+# the same numbers.
+PROXY_SHAPES = {
+    "3d_proxy_cube":               ("3d_proxy_cube",           ["a"], _draw_cube),
+    "3d_proxy_bounded_ball":       ("3d_proxy_bounded_ball",   ["r"], _draw_bounded_ball),
+    "3d_proxy_gaussian_ball":      ("3d_proxy_gaussian_ball",  ["sigma"], _draw_gaussian_ball),
+    "3d_proxy_box":                ("3d_proxy_box",            ["a", "b", "c"], _draw_box),
+    "3d_proxy_bounded_ellipsoid":  ("3d_proxy_hard_ellipsoid", ["a", "b", "c"], _draw_bounded_ellipsoid),
+    "3d_proxy_gaussian_ellipsoid": ("3d_proxy_ellipsoid",      ["sigma_x", "sigma_y", "sigma_z"], _draw_gaussian_ellipsoid),
+}
+
+# The column of a proxy's targets that pretraining uses; None keeps the only one.
+# The anisotropic shapes keep column 0, their longest axis, so every proxy has one target.
+PROXY_TARGET_COLUMN = {
+    "3d_proxy_cube":               None,
+    "3d_proxy_bounded_ball":       None,
+    "3d_proxy_gaussian_ball":      None,
+    "3d_proxy_box":                0,
+    "3d_proxy_bounded_ellipsoid":  0,
+    "3d_proxy_gaussian_ellipsoid": 0,
+}
+
+
+def generate_raw_proxy(name, num_shapes, num_particles, output, seed=0):
+    """Draws a synthetic proxy's point clouds and targets, in raw units, in the layout of the raw stream files.
+
+    Returns nothing; writes `output` with Cartesian_data (num_shapes, num_particles, 3) and pid (num_shapes, n_targets), both float32, and the target names as pid's 'columns' attribute.
+
+    The proxy's generator is seeded with `seed` and the crc32 of its seed tag, so a rerun reproduces the file and no two proxies share random numbers.
+
+    `name`: a key of PROXY_SHAPES.
+    `num_shapes`: the number of point clouds.
+    `num_particles`: the points per cloud (4,000, as in the real streams).
+    `output`: the HDF5 path.
+    `seed`: the base seed.
+    """
+    seed_tag, target_names, draw = PROXY_SHAPES[name]
+    rng = np.random.default_rng([seed, zlib.crc32(seed_tag.encode())])
+    data = np.zeros((num_shapes, num_particles, 3), dtype=np.float32)
+    targets = np.zeros((num_shapes, len(target_names)), dtype=np.float32)
+    for i in tqdm(range(num_shapes), desc=f"Generating {name}"):
+        targets[i], data[i] = draw(rng, num_particles)
+
+    output = Path(output)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    tmp = output.with_name(output.name + ".tmp")
+    with h5py.File(tmp, 'w') as f:
+        f.create_dataset('Cartesian_data', data=data)
+        ds = f.create_dataset('pid', data=targets)
+        ds.attrs['columns'] = target_names
+        f.attrs['seed'] = seed
+        f.attrs['seed_tag'] = seed_tag
+    tmp.replace(output)
+    print(f"Created {output}: Cartesian_data {data.shape}, pid {targets.shape} ({', '.join(target_names)})")
+
+
+def standardize_proxy_target(y, column, split, stats_file):
+    """z-scores a proxy's targets with the train split's mean and population std, in every split, then keeps one column.
+
+    Returns the z-scored target, of shape (n, 1) if `column` is set, else y's shape.
+
+    The train statistics are computed over every target column, and only then sliced to `column`, so they are the same numbers as before the column was dropped.
+
+    `y`: the split's targets, shape (n, n_targets).
+    `column`: the target column to keep, or None to keep all.
+    `split`: 'train', 'val' or 'test'; val and test need the train split processed first (FileNotFoundError otherwise).
+    `stats_file`: where the train split saves the mean and std of the kept column(s).
+    """
+    if split == 'train':
+        mean, std = y.mean(axis=0), y.std(axis=0)
+        if column is not None:
+            mean, std = mean[column:column + 1], std[column:column + 1]
+        np.savez(stats_file, mean=mean, std=std)
+        print(f"Train target - Mean: {np.round(mean, 4)}, Std: {np.round(std, 4)} (saved to {stats_file})")
+    else:
+        if not stats_file.exists():
+            raise FileNotFoundError(f"Cannot find {stats_file}. Please process 'train' split first!")
+        stats = np.load(stats_file)
+        mean, std = stats['mean'], stats['std']
+    if column is not None:
+        y = y[:, column:column + 1]
+    return (y - mean) / std
+
+
+def process_omnilearned(input_raw, output_dir, target_columns):
+    """Writes OmniLearned's train/val/test splits (3:1:1, in stream order) of the real streams or of a proxy.
 
     Returns nothing; writes, for each split, <output_dir>/streams/<split>/<split>_streams.hdf5 (data, pid, original_idx) and file_index.npy, plus the stats files.
 
-    The real streams take the x, y, z columns and the target of input_raw, and their target is z-scored with standardize_target.
-    A proxy takes only the stream and particle counts from input_raw, synthesizes its point clouds and targets, and z-scores its targets in all three splits with train-split statistics saved to streams/<synthesis tag>_stats.npz.
-    Every split's inputs are then normalized with standardize_input.
+    Both read the x, y, z columns and the targets of input_raw, and normalize every split's inputs with standardize_input.
+    The real streams' target is z-scored with standardize_target (the test split keeps the raw target).
+    A proxy's target is z-scored in all three splits with standardize_proxy_target, with train-split statistics saved to streams/<name without 3d_proxy_>_stats.npz.
 
-    `input_raw`: the raw HDF5 path.
+    `input_raw`: the raw HDF5 path: a raw stream file, or a raw proxy file from generate_raw_proxy.
     `output_dir`: the data folder.
-    `target_columns`: '3d_x_y_z' for the real streams, or a 3d_proxy_* synthesis tag.
-    `seed`: the base seed of a proxy's random generator; the real streams ignore it.
+    `target_columns`: '3d_x_y_z' for the real streams, or a key of PROXY_SHAPES.
     """
+    column = None if target_columns in REAL_STREAM_COLUMNS else PROXY_TARGET_COLUMN[target_columns]
+    proxy_stats_file = Path(output_dir) / "streams" / f"{target_columns.removeprefix('3d_proxy_')}_stats.npz"
 
     with h5py.File(input_raw, 'r') as f:
         cart_ds = f['Cartesian_data']
         pid_reg_ds = f['pid']
 
         num_streams = cart_ds.shape[0]
-        num_particles = cart_ds.shape[1]  # particles per stream (4,000), so the proxies match the real streams
-        
         train_split = int(num_streams * 0.6)
         val_split = int(num_streams * 0.8)
-        
         ranges = [
             ('train', 0, train_split),
             ('val', train_split, val_split),
             ('test', val_split, num_streams)
         ]
-        
-        # Each proxy draws from its own generator, seeded with --seed and its synthesis tag, so a rerun reproduces it and no two proxies share random numbers.
-        # The three splits are drawn one after another from the same generator, so they differ from each other.
-        rng = np.random.default_rng([seed, zlib.crc32(target_columns.encode())])
+
         for name, start, end in ranges:
             p = Path(output_dir) / "streams" / name
             p.mkdir(parents=True, exist_ok=True)
             output_filename = p / f"{name}_streams.hdf5"
-            
-            if target_columns in REAL_STREAM_COLUMNS:
-                sub_data = cart_ds[start:end, :, XYZ_COLUMNS]
-                sub_pid_reg = pid_reg_ds[start:end]
-            elif target_columns == '3d_proxy_ellipsoid':
-                n_streams = end - start
-                sub_data = np.zeros((n_streams, num_particles, 3), dtype=np.float32)
-                
-                sub_pid_reg = np.zeros((n_streams, 3), dtype=np.float32)
 
-                from tqdm import tqdm
-                for i in tqdm(range(n_streams), desc=f"Generating {name} streams"):
-                    sigma_x = rng.uniform(10.0, 30.0)
-                    sigma_y = rng.uniform(1.0, 5.0)
-                    sigma_z = rng.uniform(0.1, 2.0)
-                    
-                    sub_pid_reg[i] = [sigma_x, sigma_y, sigma_z]
-                    
-                    x = rng.normal(0, sigma_x, num_particles)
-                    y = rng.normal(0, sigma_y, num_particles)
-                    z = rng.normal(0, sigma_z, num_particles)
-                    points = np.vstack((x, y, z)).T
-                    
-                    
-                    # random 3d rotation
-                    theta = rng.uniform(0, 2 * np.pi, 3)
-                    rx = np.array([[1, 0, 0], 
-                                   [0, np.cos(theta[0]), -np.sin(theta[0])], 
-                                   [0, np.sin(theta[0]), np.cos(theta[0])]])
-                    ry = np.array([[np.cos(theta[1]), 0, np.sin(theta[1])], 
-                                   [0, 1, 0], 
-                                   [-np.sin(theta[1]), 0, np.cos(theta[1])]])
-                    rz = np.array([[np.cos(theta[2]), -np.sin(theta[2]), 0], 
-                                   [np.sin(theta[2]), np.cos(theta[2]), 0], 
-                                   [0, 0, 1]])
-                    rot_mat = rz @ ry @ rx
-                    
-                    sub_data[i] = points @ rot_mat.T
-                    
-                    # sub_data[i] = points
-                
-
-                stats_file = Path(output_dir) / "streams" / "ellipsoid_stats.npz"
-                
-                if name == 'train':
-                    mean_val = sub_pid_reg.mean(axis=0)
-                    std_val = sub_pid_reg.std(axis=0)
-                    
-                    stats_file.parent.mkdir(parents=True, exist_ok=True)
-                    np.savez(stats_file, mean=mean_val, std=std_val)
-                    print(f"Train set (Ellipsoid) - Mean: {np.round(mean_val, 4)}, Std: {np.round(std_val, 4)} (saved)")
-                else:
-                    if not stats_file.exists():
-                        raise FileNotFoundError(f"Cannot find {stats_file}. Please process 'train' split first!")
-                    stats = np.load(stats_file)
-                    mean_val = stats['mean']
-                    std_val = stats['std']
-                    print(f"{name} set (Ellipsoid) - Using train statistics: Mean: {np.round(mean_val, 4)}, Std: {np.round(std_val, 4)}")
-                
-                sub_pid_reg[:] = (sub_pid_reg - mean_val) / std_val
-
-            elif target_columns == '3d_proxy_cube':
-                n_streams = end - start
-                sub_data = np.zeros((n_streams, num_particles, 3), dtype=np.float32)
-
-                # 1-D target: edge length a
-                sub_pid_reg = np.zeros((n_streams, 1), dtype=np.float32)
-
-                from tqdm import tqdm
-                for i in tqdm(range(n_streams), desc=f"Generating {name} streams"):
-                    a = rng.uniform(0.5, 50.0)
-
-                    sub_pid_reg[i] = [a]
-
-                    # uniform points in the axis-aligned cube [-a/2, a/2]^3
-                    points = rng.uniform(-a / 2.0, a / 2.0, size=(num_particles, 3))
-
-                    # random 3d rotation (same convention as ellipsoid branch)
-                    theta = rng.uniform(0, 2 * np.pi, 3)
-                    rx = np.array([[1, 0, 0],
-                                   [0, np.cos(theta[0]), -np.sin(theta[0])],
-                                   [0, np.sin(theta[0]), np.cos(theta[0])]])
-                    ry = np.array([[np.cos(theta[1]), 0, np.sin(theta[1])],
-                                   [0, 1, 0],
-                                   [-np.sin(theta[1]), 0, np.cos(theta[1])]])
-                    rz = np.array([[np.cos(theta[2]), -np.sin(theta[2]), 0],
-                                   [np.sin(theta[2]), np.cos(theta[2]), 0],
-                                   [0, 0, 1]])
-                    rot_mat = rz @ ry @ rx
-
-                    sub_data[i] = points @ rot_mat.T
-
-                stats_file = Path(output_dir) / "streams" / "cube_stats.npz"
-
-                if name == 'train':
-                    mean_val = sub_pid_reg.mean(axis=0)
-                    std_val = sub_pid_reg.std(axis=0)
-
-                    stats_file.parent.mkdir(parents=True, exist_ok=True)
-                    np.savez(stats_file, mean=mean_val, std=std_val)
-                    print(f"Train set (Cube) - Mean: {np.round(mean_val, 4)}, Std: {np.round(std_val, 4)} (saved)")
-                else:
-                    if not stats_file.exists():
-                        raise FileNotFoundError(f"Cannot find {stats_file}. Please process 'train' split first!")
-                    stats = np.load(stats_file)
-                    mean_val = stats['mean']
-                    std_val = stats['std']
-                    print(f"{name} set (Cube) - Using train statistics: Mean: {np.round(mean_val, 4)}, Std: {np.round(std_val, 4)}")
-
-                sub_pid_reg[:] = (sub_pid_reg - mean_val) / std_val
-
-            elif target_columns == '3d_proxy_bounded_ball':
-                n_streams = end - start
-                sub_data = np.zeros((n_streams, num_particles, 3), dtype=np.float32)
-
-                # 1-D target: ball radius r
-                sub_pid_reg = np.zeros((n_streams, 1), dtype=np.float32)
-
-                from tqdm import tqdm
-                for i in tqdm(range(n_streams), desc=f"Generating {name} streams"):
-                    r = rng.uniform(0.5, 30.0)
-
-                    sub_pid_reg[i] = [r]
-
-                    # uniform-in-volume sampling inside a ball of radius r
-                    # direction: uniform on the 2-sphere via normalized Gaussian
-                    dirs = rng.normal(size=(num_particles, 3))
-                    dirs /= np.linalg.norm(dirs, axis=1, keepdims=True)
-                    # magnitude: r * U^(1/3) gives uniform volume density
-                    radii = r * rng.uniform(0.0, 1.0, size=num_particles) ** (1.0 / 3.0)
-                    sub_data[i] = dirs * radii[:, None]
-
-                stats_file = Path(output_dir) / "streams" / "bounded_ball_stats.npz"
-
-                if name == 'train':
-                    mean_val = sub_pid_reg.mean(axis=0)
-                    std_val = sub_pid_reg.std(axis=0)
-
-                    stats_file.parent.mkdir(parents=True, exist_ok=True)
-                    np.savez(stats_file, mean=mean_val, std=std_val)
-                    print(f"Train set (Ball) - Mean: {np.round(mean_val, 4)}, Std: {np.round(std_val, 4)} (saved)")
-                else:
-                    if not stats_file.exists():
-                        raise FileNotFoundError(f"Cannot find {stats_file}. Please process 'train' split first!")
-                    stats = np.load(stats_file)
-                    mean_val = stats['mean']
-                    std_val = stats['std']
-                    print(f"{name} set (Ball) - Using train statistics: Mean: {np.round(mean_val, 4)}, Std: {np.round(std_val, 4)}")
-
-                sub_pid_reg[:] = (sub_pid_reg - mean_val) / std_val
-
-            elif target_columns == '3d_proxy_gaussian_ball':
-                n_streams = end - start
-                sub_data = np.zeros((n_streams, num_particles, 3), dtype=np.float32)
-
-                # 1-D target: isotropic sigma
-                sub_pid_reg = np.zeros((n_streams, 1), dtype=np.float32)
-
-                from tqdm import tqdm
-                for i in tqdm(range(n_streams), desc=f"Generating {name} streams"):
-                    sigma = rng.uniform(0.5, 30.0)
-
-                    sub_pid_reg[i] = [sigma]
-
-                    # isotropic Gaussian: equal sigma on all 3 axes
-                    sub_data[i] = rng.normal(0.0, sigma, size=(num_particles, 3))
-
-                stats_file = Path(output_dir) / "streams" / "gaussian_ball_stats.npz"
-
-                if name == 'train':
-                    mean_val = sub_pid_reg.mean(axis=0)
-                    std_val = sub_pid_reg.std(axis=0)
-
-                    stats_file.parent.mkdir(parents=True, exist_ok=True)
-                    np.savez(stats_file, mean=mean_val, std=std_val)
-                    print(f"Train set (Gaussian Ball) - Mean: {np.round(mean_val, 4)}, Std: {np.round(std_val, 4)} (saved)")
-                else:
-                    if not stats_file.exists():
-                        raise FileNotFoundError(f"Cannot find {stats_file}. Please process 'train' split first!")
-                    stats = np.load(stats_file)
-                    mean_val = stats['mean']
-                    std_val = stats['std']
-                    print(f"{name} set (Gaussian Ball) - Using train statistics: Mean: {np.round(mean_val, 4)}, Std: {np.round(std_val, 4)}")
-
-                sub_pid_reg[:] = (sub_pid_reg - mean_val) / std_val
-
-            elif target_columns == '3d_proxy_hard_ellipsoid':
-                n_streams = end - start
-                sub_data = np.zeros((n_streams, num_particles, 3), dtype=np.float32)
-
-                # 3-D target: semi-axes (a, b, c), in the ellipsoid's sigma ranges, so hard_ellipsoid vs ellipsoid is a clean hard-vs-soft ablation.
-                sub_pid_reg = np.zeros((n_streams, 3), dtype=np.float32)
-
-                from tqdm import tqdm
-                for i in tqdm(range(n_streams), desc=f"Generating {name} streams"):
-                    a = rng.uniform(10.0, 30.0)
-                    b = rng.uniform(1.0, 5.0)
-                    c = rng.uniform(0.1, 2.0)
-
-                    sub_pid_reg[i] = [a, b, c]
-
-                    # Uniform in the unit ball, then scaled per axis to fill the ellipsoid, which stays uniform because a diagonal scaling has a constant Jacobian.
-                    dirs = rng.normal(size=(num_particles, 3))
-                    dirs /= np.linalg.norm(dirs, axis=1, keepdims=True)
-                    radii = rng.uniform(0.0, 1.0, size=num_particles) ** (1.0 / 3.0)
-                    inside_unit_ball = dirs * radii[:, None]
-                    points = inside_unit_ball * np.array([a, b, c])
-
-                    # random 3d rotation (same convention as ellipsoid branch)
-                    theta = rng.uniform(0, 2 * np.pi, 3)
-                    rx = np.array([[1, 0, 0],
-                                   [0, np.cos(theta[0]), -np.sin(theta[0])],
-                                   [0, np.sin(theta[0]), np.cos(theta[0])]])
-                    ry = np.array([[np.cos(theta[1]), 0, np.sin(theta[1])],
-                                   [0, 1, 0],
-                                   [-np.sin(theta[1]), 0, np.cos(theta[1])]])
-                    rz = np.array([[np.cos(theta[2]), -np.sin(theta[2]), 0],
-                                   [np.sin(theta[2]), np.cos(theta[2]), 0],
-                                   [0, 0, 1]])
-                    rot_mat = rz @ ry @ rx
-
-                    sub_data[i] = points @ rot_mat.T
-
-                stats_file = Path(output_dir) / "streams" / "hard_ellipsoid_stats.npz"
-
-                if name == 'train':
-                    mean_val = sub_pid_reg.mean(axis=0)
-                    std_val = sub_pid_reg.std(axis=0)
-
-                    stats_file.parent.mkdir(parents=True, exist_ok=True)
-                    np.savez(stats_file, mean=mean_val, std=std_val)
-                    print(f"Train set (Hard Ellipsoid) - Mean: {np.round(mean_val, 4)}, Std: {np.round(std_val, 4)} (saved)")
-                else:
-                    if not stats_file.exists():
-                        raise FileNotFoundError(f"Cannot find {stats_file}. Please process 'train' split first!")
-                    stats = np.load(stats_file)
-                    mean_val = stats['mean']
-                    std_val = stats['std']
-                    print(f"{name} set (Hard Ellipsoid) - Using train statistics: Mean: {np.round(mean_val, 4)}, Std: {np.round(std_val, 4)}")
-
-                sub_pid_reg[:] = (sub_pid_reg - mean_val) / std_val
-
-            elif target_columns == '3d_proxy_box':
-                n_streams = end - start
-                sub_data = np.zeros((n_streams, num_particles, 3), dtype=np.float32)
-
-                # 3-D target: semi-edge lengths (a, b, c), in hard_ellipsoid's ranges, so box vs hard_ellipsoid is a clean cornered-vs-smooth ablation with the same maximum extent per axis.
-                sub_pid_reg = np.zeros((n_streams, 3), dtype=np.float32)
-
-                from tqdm import tqdm
-                for i in tqdm(range(n_streams), desc=f"Generating {name} streams"):
-                    a = rng.uniform(10.0, 30.0)
-                    b = rng.uniform(1.0, 5.0)
-                    c = rng.uniform(0.1, 2.0)
-
-                    sub_pid_reg[i] = [a, b, c]
-
-                    # uniform inside the axis-aligned box [-a, a] x [-b, b] x [-c, c]
-                    points = np.stack([
-                        rng.uniform(-a, a, num_particles),
-                        rng.uniform(-b, b, num_particles),
-                        rng.uniform(-c, c, num_particles),
-                    ], axis=1)
-
-                    # random 3d rotation (same convention as ellipsoid / hard_ellipsoid)
-                    theta = rng.uniform(0, 2 * np.pi, 3)
-                    rx = np.array([[1, 0, 0],
-                                   [0, np.cos(theta[0]), -np.sin(theta[0])],
-                                   [0, np.sin(theta[0]), np.cos(theta[0])]])
-                    ry = np.array([[np.cos(theta[1]), 0, np.sin(theta[1])],
-                                   [0, 1, 0],
-                                   [-np.sin(theta[1]), 0, np.cos(theta[1])]])
-                    rz = np.array([[np.cos(theta[2]), -np.sin(theta[2]), 0],
-                                   [np.sin(theta[2]), np.cos(theta[2]), 0],
-                                   [0, 0, 1]])
-                    rot_mat = rz @ ry @ rx
-
-                    sub_data[i] = points @ rot_mat.T
-
-                stats_file = Path(output_dir) / "streams" / "box_stats.npz"
-
-                if name == 'train':
-                    mean_val = sub_pid_reg.mean(axis=0)
-                    std_val = sub_pid_reg.std(axis=0)
-
-                    stats_file.parent.mkdir(parents=True, exist_ok=True)
-                    np.savez(stats_file, mean=mean_val, std=std_val)
-                    print(f"Train set (Box) - Mean: {np.round(mean_val, 4)}, Std: {np.round(std_val, 4)} (saved)")
-                else:
-                    if not stats_file.exists():
-                        raise FileNotFoundError(f"Cannot find {stats_file}. Please process 'train' split first!")
-                    stats = np.load(stats_file)
-                    mean_val = stats['mean']
-                    std_val = stats['std']
-                    print(f"{name} set (Box) - Using train statistics: Mean: {np.round(mean_val, 4)}, Std: {np.round(std_val, 4)}")
-
-                sub_pid_reg[:] = (sub_pid_reg - mean_val) / std_val
-
+            sub_data = cart_ds[start:end, :, XYZ_COLUMNS]
+            sub_pid_reg = pid_reg_ds[start:end]
             if target_columns in REAL_STREAM_COLUMNS:
                 sub_pid_reg = standardize_target(sub_pid_reg, name, output_dir)
-            # Inputs are normalized only after the branches above, which synthesize each proxy's point clouds and target in raw units.
+            else:
+                sub_pid_reg = standardize_proxy_target(sub_pid_reg, column, name, proxy_stats_file)
             sub_data = standardize_input(sub_data, name, output_dir)
             with h5py.File(output_filename, 'w') as out_f:
                 out_f.create_dataset('data', data=sub_data, compression="gzip")
                 out_f.create_dataset('pid', data=sub_pid_reg, compression="gzip")
-                
-                original_indices = np.arange(start, end)
-                out_f.create_dataset('original_idx', data=original_indices)
-                
+                out_f.create_dataset('original_idx', data=np.arange(start, end))
             print(f"Created {output_filename}: pid shape {sub_pid_reg.shape}, indices {start} to {end-1}")
-            
-            n_rows = end-start
-            col0 = np.zeros(n_rows, dtype=int)
-            col1 = np.arange(n_rows, dtype=int)
-            
-            file_index_array = np.vstack((col0, col1)).T
-            file_index_filename = p / "file_index"
-            np.save(file_index_filename, file_index_array)
-            print(f"Created {file_index_filename}: file_index_array shape {file_index_array.shape}, indices {start} to {end-1}")
-            
+
+            file_index_array = np.vstack((np.zeros(end - start, dtype=int), np.arange(end - start, dtype=int))).T
+            np.save(p / "file_index", file_index_array)
+            print(f"Created {p / 'file_index.npy'}: file_index_array shape {file_index_array.shape}")
+
 if __name__ == "__main__":
     args = parse_args()
+    if args.generate_proxy:
+        generate_raw_proxy(args.generate_proxy, args.dataset_size, args.num_particles, args.output_raw, args.seed)
+        sys.exit(0)
 
-    start_time = time.time() 
+    start_time = time.time()
     start_timestamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     print(f"[*] Processing started at: {start_timestamp}")
     validate_input_raw_size(args.input_raw, args.dataset_size)
-    model_for_path = args.output_model if args.output_model else args.target_model
-
-    output_dir = get_data_dir(
-        args.output_root,
-        args.target_columns,
-        args.dataset_size,
-        model_for_path,
-        task=args.task,
-    )
+    output_dir = Path(args.output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     print(f"[*] Output directory: {output_dir}")
 
     if args.target_model == 'deepsets':
         process_deepsets(args.input_raw, output_dir, TASKS[args.task]["label_key"])
     elif "omni" in args.target_model:
-        process_omnilearned(args.input_raw, output_dir, args.target_columns, args.seed)
+        process_omnilearned(args.input_raw, output_dir, args.target_columns)
         if args.shared_test_raw and args.target_columns in REAL_STREAM_COLUMNS:
             write_shared_test(args.shared_test_raw, output_dir)
 
@@ -565,7 +441,7 @@ if __name__ == "__main__":
     
     print("-" * 50)
     print(
-        f"Data preparation for {model_for_path} "
+        f"Data preparation for {args.target_model} "
         f"with {dataset_key(args.target_columns, args.dataset_size, args.task)} finished!"
     )
     print(f"Total time elapsed: {formatted_time} (Total {total_duration:.2f} seconds)")

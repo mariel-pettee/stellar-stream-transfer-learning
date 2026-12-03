@@ -1,6 +1,7 @@
 #!/bin/bash
 # Packs the per-run results the figure notebook reads into results_archive.tar.gz at the repo root.
-# Contents: every run's .csv, .npz, .json and invocation.txt, plus each size's target_stats.npz and input_stats.npz.
+# Contents: every run's .csv, .npz, .json and invocation.txt under runs/<dataset>/, plus each size's
+# target_stats.npz and input_stats.npz from data/processed/<dataset>/streams/.
 # Unpack with `tar -xzf results_archive.tar.gz` at the repo root.
 # The output is deterministic, so unchanged results give a byte-identical archive.
 # Rerun and commit the archive whenever results change.
@@ -26,23 +27,29 @@ fi
 cd "${repo_root}"
 
 dirs=()
+stats=()
 for size in "${dataset_sizes[@]}"; do
-    dir="${task_dir_prefix}${target_columns}_${size}"
+    dataset="${task_dir_prefix}${target_columns}_${size}"
+    dir="runs/${dataset}"
     if [[ ! -d "${dir}" ]]; then
         echo "Error: ${dir}/ not found under ${repo_root}" >&2
         exit 1
     fi
     dirs+=("${dir}")
+    for name in target_stats.npz input_stats.npz; do
+        stats+=("data/processed/${dataset}/streams/${name}")
+    done
 done
 
 file_list="$(mktemp)"
 trap 'rm -f "${file_list}"' EXIT
 
-# From data/ only the two stats files.
-find "${dirs[@]}" -type f ! -path '*/.ipynb_checkpoints/*' \( \
-        \( -path '*/data/*' \( -name target_stats.npz -o -name input_stats.npz \) \) \
-     -o \( ! -path '*/data/*' \( -name '*.csv' -o -name '*.npz' -o -name '*.json' -o -name invocation.txt \) \) \
-    \) | LC_ALL=C sort > "${file_list}"
+# From data/processed/ only the two stats files of each size.
+{
+    find "${dirs[@]}" -type f ! -path '*/.ipynb_checkpoints/*' \
+        \( -name '*.csv' -o -name '*.npz' -o -name '*.json' -o -name invocation.txt \)
+    ls "${stats[@]}"
+} | LC_ALL=C sort > "${file_list}"
 
 n_files=$(wc -l < "${file_list}")
 if [[ "${n_files}" -eq 0 ]]; then

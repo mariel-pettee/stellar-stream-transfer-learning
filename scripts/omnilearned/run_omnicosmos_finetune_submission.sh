@@ -9,8 +9,8 @@
 #
 # For JupyterHub interactive use, DO NOT invoke this wrapper. Instead:
 #   1) Create the finetune dir manually, cp the checkpoint in from
-#      omnicosmos_checkpoints/ as best_model_<pretrain_tag>.pt (data is shared
-#      at the dataset level, <target_columns>_<size>/data/ — no per-model
+#      pretrained_models/ as best_model_<pretrain_tag>.pt (data is shared
+#      at the dataset level, data/processed/<task>_<target_columns>_<size>/ — no per-model
 #      data/ needed)
 #   2) mkdir run_0 && cd run_0
 #   3) bash <path>/run_omnilearned_proxy_finetune.sh <num_feat> <pretrain_tag> <epoch_num>
@@ -63,10 +63,11 @@ job_name="oc_${pretrain_source}_ft${model_suffix}"
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_dir="$(cd "${script_dir}/../.." && pwd)"
 
-pretrain_ckpt="${repo_dir}/omnicosmos_checkpoints/best_model_${pretrain_tag}.pt"
+pretrain_ckpt="${repo_dir}/pretrained_models/best_model_${pretrain_tag}.pt"
 # TASK=subhalo trains under subhalo_<target_column>_<size>/.
 source "${script_dir}/../task_config.sh"
-dataset_dir="${repo_dir}/${task_dir_prefix}${target_column}_${dataset_size}"
+dataset_dir="${repo_dir}/runs/${task_dir_prefix}${target_column}_${dataset_size}"
+data_dir="${repo_dir}/data/processed/${task_dir_prefix}${target_column}_${dataset_size}"
 run_dir="${dataset_dir}/${model}"
 
 if [[ ! -f "${pretrain_ckpt}" ]]; then
@@ -76,7 +77,7 @@ fi
 
 # Refuse stale data before queueing (the runner checks again before training).
 source "${script_dir}/check_data.sh"
-require_downstream_data "${dataset_dir}/data" || exit 1
+require_downstream_data "${data_dir}" || exit 1
 
 mkdir -p "${run_dir}/logs"
 cp -f "${pretrain_ckpt}" "${run_dir}/best_model_${pretrain_tag}.pt"

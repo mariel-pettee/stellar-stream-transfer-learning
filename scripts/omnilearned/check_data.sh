@@ -3,7 +3,7 @@
 # that is not in the normalized form the data-preparation scripts write, so a
 # missed regeneration step stops a job instead of training on stale data.
 
-# $1: a downstream <task>_<target_columns>_<size>/data dir, written by
+# $1: a downstream data/processed/<task>_<target_columns>_<size> dir, written by
 # scripts/prepare_data_omnilearned.sh.
 require_downstream_data() {
     local data_dir="$1" need
@@ -17,8 +17,8 @@ require_downstream_data() {
     done
 }
 
-# $1: a proxy's <proxy>_10000/omnilearned_proxy_pretrain/data dir, written by
-# scripts/prepare_data_proxy_pretrain.sh (plus a slicer or the eigen script).
+# $1: a proxy's data/processed/<proxy>_10000 dir, written by
+# scripts/prepare_data_proxy_pretrain.sh or by the eigen script.
 require_proxy_data() {
     local data_dir="$1" need
     for need in streams/train/train_streams.hdf5 streams/val/val_streams.hdf5 \

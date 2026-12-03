@@ -72,9 +72,9 @@ _PROXY_NAMES = {
     "cube": "Cube",
     "bounded_ball": "Bounded Ball",
     "gaussian_ball": "Gaussian Ball",
-    "box_a": "Box",
-    "bounded_ellipsoid_a": "Bounded Ellipsoid",
-    "gaussian_ellipsoid_sigmax": "Gaussian Ellipsoid",
+    "box": "Box",
+    "bounded_ellipsoid": "Bounded Ellipsoid",
+    "gaussian_ellipsoid": "Gaussian Ellipsoid",
     "eigen_lambda1": "Real-Stream PCA (λ1)",
     "eigen_lambda2": "Real-Stream PCA (λ2)",
     "eigen_lambda3": "Real-Stream PCA (λ3)",
@@ -115,9 +115,9 @@ _TABLE_MODELS = (
        ("omnilearned_proxy_cube_finetune", "Cube"),
        ("omnilearned_proxy_bounded_ball_finetune", "Bounded Ball"),
        ("omnilearned_proxy_gaussian_ball_finetune", "Gaussian Ball"),
-       ("omnilearned_proxy_box_a_finetune", "Box"),
-       ("omnilearned_proxy_bounded_ellipsoid_a_finetune", "Bounded Ellipsoid"),
-       ("omnilearned_proxy_gaussian_ellipsoid_sigmax_finetune", "Gaussian Ellipsoid"),
+       ("omnilearned_proxy_box_finetune", "Box"),
+       ("omnilearned_proxy_bounded_ellipsoid_finetune", "Bounded Ellipsoid"),
+       ("omnilearned_proxy_gaussian_ellipsoid_finetune", "Gaussian Ellipsoid"),
        ("omnilearned_proxy_eigen_lambda1_finetune", "Real-Stream PCA")]
 )
 _VAL_SELECTED_FOLDERS = {base.lower() + VAL_SELECTED_SUFFIX.lower() for base in LR_SWEEPS}

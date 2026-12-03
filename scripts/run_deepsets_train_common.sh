@@ -15,8 +15,9 @@ BASE_IDX=${BASE_IDX:-0}
 CURRENT_IDX=$((BASE_IDX + SLURM_ARRAY_TASK_ID))
 
 INPUT_DIM=3  # x, y, z
-# Shared per-size dataset (<task>_<target_columns>_<size>/data/), relative to run_N/.
-H5_FILE=${H5_FILE:-../../data/deepsets_dataset.h5}
+# This runs in the model folder, runs/<dataset>/<model>; the data is data/processed/<dataset>/.
+REPO_ROOT="$(cd ../../.. && pwd)"
+H5_FILE=${H5_FILE:-${REPO_ROOT}/data/processed/$(basename "$(cd .. && pwd)")/deepsets_dataset.h5}
 # EPOCH_NUM is the name the OmniLearned submission scripts use; accept either.
 EPOCHS=${EPOCHS:-${EPOCH_NUM:-100}}
 BATCH_SIZE=${BATCH_SIZE:-32}
@@ -58,7 +59,7 @@ fi
 mkdir -p "./run_${CURRENT_IDX}"
 cd "./run_${CURRENT_IDX}"
 
-python ../../../src/main.py \
+python "${REPO_ROOT}/src/main.py" \
     --h5_file "$H5_FILE" \
     --run_idx "$CURRENT_IDX" \
     --epochs "$EPOCHS" \
@@ -69,8 +70,8 @@ python ../../../src/main.py \
     $RESUME_FLAG
 
 echo "Shared-test evaluation and bootstrap"
-RUN_DIR="$(pwd)" FORCE=1 bash ../../../scripts/eval_shared_test10000.sh \
-    && python ../../../src/compute_bootstrap_shared_test.py --run_dir "$(pwd)" \
+RUN_DIR="$(pwd)" FORCE=1 bash "${REPO_ROOT}/scripts/eval_shared_test10000.sh" \
+    && python "${REPO_ROOT}/src/compute_bootstrap_shared_test.py" --run_dir "$(pwd)" \
     || echo "Warning: shared-test evaluation failed (non-fatal; rerun it with scripts/eval_shared_test10000.sh)" >&2
 
 echo "Job finished for run_${CURRENT_IDX} at $(date)"

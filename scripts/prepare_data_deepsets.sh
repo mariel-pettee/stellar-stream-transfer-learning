@@ -70,32 +70,31 @@ done
 
 # Every DeepSets run (each lr, each seed) trains on the
 # IDENTICAL data, so it is written ONCE per (target_columns, dataset_size) into
-# the shared "<task>_<target_columns>_<size>/data/" dir -- the same dir OmniLearned's
-# data/streams/ lives in -- and the runner reads it via ../../data from run_N/.
+# the shared data/processed/<task>_<target_columns>_<size>/ dir -- the same dir
+# OmniLearned's streams/ lives in.
 for dataset_size in "${dataset_sizes[@]}"; do
-    input_raw="${repo_dir}/data/raw/${raw_data_prefix}_${dataset_size}.h5"
+    input_raw="${repo_dir}/data/raw/streams/${raw_data_prefix}_${dataset_size}.h5"
     for tc in "${target_columns[@]}"; do
-        dataset_dir="${repo_dir}/${task_dir_prefix}${tc}_${dataset_size}"
-        shared_dir="${dataset_dir}/data"
+        shared_dir="${repo_dir}/data/processed/${task_dir_prefix}${tc}_${dataset_size}"
+        tmp_dir="${shared_dir}.deepsets_tmp"
         if [[ -f "${shared_dir}/deepsets_dataset.h5" ]]; then
             echo "Shared DeepSets data already exists at ${shared_dir}, skipping ${tc} size=${dataset_size}"
             continue
         fi
         echo "Processing shared DeepSets dataset for ${tc}, size=${dataset_size}"
-        # Written to a temporary folder and moved into data/ only on success; a
+        # Written to a temporary folder and moved into place only on success; a
         # temporary folder left by an interrupted run is redone.
-        rm -rf "${dataset_dir}/_shared_deepsets_tmp"
+        rm -rf "${tmp_dir}"
         python "${repo_dir}/src/prepare_data.py" \
             --input_raw "$input_raw" \
-            --output_root "${repo_dir}" \
+            --output_dir "${tmp_dir}" \
             --dataset_size "$dataset_size" \
             --target_model "deepsets" \
-            --output_model "_shared_deepsets_tmp" \
             --target_columns "$tc" \
             --task "${task}" \
             || { echo "Error: prepare_data.py failed for ${tc} size=${dataset_size}; nothing moved into ${shared_dir}" >&2; exit 1; }
         mkdir -p "${shared_dir}"
-        mv "${dataset_dir}/_shared_deepsets_tmp/data/deepsets_dataset.h5" "${shared_dir}/" || exit 1
-        rmdir "${dataset_dir}/_shared_deepsets_tmp/data" "${dataset_dir}/_shared_deepsets_tmp" 2>/dev/null || true
+        mv "${tmp_dir}/deepsets_dataset.h5" "${shared_dir}/" || exit 1
+        rmdir "${tmp_dir}" 2>/dev/null || true
     done
 done

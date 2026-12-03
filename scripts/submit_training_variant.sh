@@ -111,7 +111,7 @@ for idx in "${submit_idxs[@]}"; do
         job_name="${variant}_${idx}${model_suffix}"
     fi
 
-    run_dir="${repo_dir}/${task_dir_prefix}${target_columns[$idx]}_${dataset_size}/${model_dir}"
+    run_dir="${repo_dir}/runs/${task_dir_prefix}${target_columns[$idx]}_${dataset_size}/${model_dir}"
     mkdir -p "${run_dir}/logs"
     (
         cd "${run_dir}"

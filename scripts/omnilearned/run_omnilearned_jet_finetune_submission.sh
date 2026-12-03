@@ -18,8 +18,7 @@
 #                  MODEL_SUFFIX, e.g. "_m"
 #   SBATCH_QOS / SBATCH_TIME / SBATCH_ARRAY
 #
-# Data: uses the shared dataset-level data dir (<target_columns>_<size>/data/),
-# referenced via --path ../../data.
+# Data: uses the shared dataset-level data dir, data/processed/<task>_<target_columns>_<size>/.
 
 set -euo pipefail
 
@@ -66,12 +65,13 @@ repo_dir="$(cd "${script_dir}/../.." && pwd)"
 
 # TASK=subhalo trains under subhalo_<target_column>_<size>/.
 source "${script_dir}/../task_config.sh"
-dataset_dir="${repo_dir}/${task_dir_prefix}${target_column}_${dataset_size}"
+dataset_dir="${repo_dir}/runs/${task_dir_prefix}${target_column}_${dataset_size}"
+data_dir="${repo_dir}/data/processed/${task_dir_prefix}${target_column}_${dataset_size}"
 run_dir="${dataset_dir}/${model}"
 
 # Refuse stale data before queueing (the runner checks again before training).
 source "${script_dir}/check_data.sh"
-require_downstream_data "${dataset_dir}/data" || exit 1
+require_downstream_data "${data_dir}" || exit 1
 
 mkdir -p "${run_dir}/logs"
 
@@ -83,7 +83,7 @@ sbatch_args=()
 cat <<EOF
 [Submitting]
   job_name         : ${job_name}
-  pretrain_tag     : pretrain_${model_size:0:1} (OmniLearned-provided; local copy in omnicosmos_checkpoints/ if present, else auto-fetched)
+  pretrain_tag     : pretrain_${model_size:0:1} (OmniLearned-provided; local copy in pretrained_models/ if present, else auto-fetched)
   model_size       : ${model_size}
   run_dir          : ${run_dir}
   qos / time       : ${SBATCH_QOS:-script-default} / ${SBATCH_TIME:-script-default}

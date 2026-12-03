@@ -16,15 +16,12 @@ __pycache__/
 # build artifact from `pip install -e .`
 *.egg-info/
 
-# experiment run folders: <task>_<target_columns>_<dataset_size>/ for the
-# downstream tasks (prog_mass_, subhalo_), <target_columns>_<dataset_size>/
-# for the pretraining datasets (3d_proxy_*, 3d_x_y_z_eigenvalues_*). None of
-# their contents is tracked as files: the per-run results the figure notebook
-# needs are tracked as results_archive.tar.gz at the repo root, with the same
-# folder layout (built by scripts/make_results_archive.sh).
-3d_*/
-prog_mass_*/
-subhalo_*/
+# runs: runs/<dataset>/<model>/run_<idx>/, one <dataset> folder per experiment
+# (<task>_<target_columns>_<size> or a pretraining dataset such as 3d_proxy_cube_10000).
+# None of it is tracked as files: the per-run results the figure notebook needs
+# are tracked as results_archive.tar.gz at the repo root, with the same layout
+# (built by scripts/make_results_archive.sh).
+runs/
 
 # data: raw simulations (data/raw/) and rebuildable processed data (data/processed/);
 # only the placeholder that keeps data/processed/ is tracked
