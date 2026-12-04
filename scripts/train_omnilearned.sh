@@ -10,8 +10,6 @@
 #SBATCH --array=0-2
 #SBATCH --output=logs/%x_%A_%a.out
 #SBATCH --error=logs/%x_%A_%a.err
-#SBATCH --mail-type=BEGIN,END,FAIL
-#SBATCH --mail-user=jianhao.wu@wisc.edu
 #
 # Trains OmniLearned on 1 node x 4 GPUs (torchrun), evaluates it on its own
 # test split, then runs evaluate_run.sh on it. Run it with bash; it submits

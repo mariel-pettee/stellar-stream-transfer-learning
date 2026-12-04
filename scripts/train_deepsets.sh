@@ -10,8 +10,6 @@
 #SBATCH --array=0-2
 #SBATCH --output=logs/%x_%A_%a.out
 #SBATCH --error=logs/%x_%A_%a.err
-#SBATCH --mail-type=ALL
-#SBATCH --mail-user=jianhao.wu@wisc.edu
 #
 # Trains the DeepSets baseline (src/model.py train, hidden width 1024: 1,252,481
 # parameters), then runs evaluate_run.sh on it. Run it with bash; it submits

@@ -7,8 +7,6 @@
 #SBATCH --cpus-per-task=128
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
-#SBATCH --mail-type=BEGIN,END,FAIL
-#SBATCH --mail-user=jianhao.wu@wisc.edu
 #
 # Makes the raw data in data/raw/. Run it with bash; it submits its own jobs.
 #
