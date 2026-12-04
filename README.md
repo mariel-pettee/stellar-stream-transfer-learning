@@ -134,7 +134,7 @@ To evaluate again, use `bash scripts/evaluate_run.sh <run_dir>...` for given run
 
 ### The main $R^2$ comparison figure
 
-Only the $R^2$ figure can be generated without downloading additional datasets! See [reproduce_main_figure.ipynb](reproduce_results/reproduce_main_figure.ipynb) for quick generation and interactive view!
+Only the $R^2$ figure can be generated without downloading additional datasets! See [reproduce_main_figure.ipynb](reproduce_paper_results/reproduce_main_figure.ipynb) for quick generation and interactive view!
 
 Before running the ipynb, please extract the results archive file:
 ```
@@ -147,7 +147,7 @@ tar -xzf paper_runs.tar.gz
 - To generate the combined figure including the 6 geometry shapes, plus one chosen simulated stream with the largest PCA scale and the progenitor mass shown respectively:
 ```
 cd /path/to/Stream_Transfer_Learning
-python src/proxy_gallery.py --input_raw data/raw/streams/prog_mass_reg_dataset_10000.h5
+python src/plotting.py gallery --input_raw data/raw/streams/prog_mass_reg_dataset_10000.h5
 ```
 
 ### Other visualization figures
@@ -156,14 +156,14 @@ python src/proxy_gallery.py --input_raw data/raw/streams/prog_mass_reg_dataset_1
 ```
 cd /path/to/Stream_Transfer_Learning
 cd figures
-python ../src/visualization.py --input_raw ../data/raw/streams/prog_mass_reg_dataset_10000.h5 --plot_scaling
+python ../src/plotting.py streams --input_raw ../data/raw/streams/prog_mass_reg_dataset_10000.h5 --plot_scaling
 ```
 
 - The rendering image for one single stream inside MW
 ```
 cd /path/to/Stream_Transfer_Learning
 cd figures
-python ../src/visualization.py --input_raw ../data/raw/streams/prog_mass_reg_dataset_10000.h5 --plot_stream_beauty --beauty_mw_potential --beauty_planes xy
+python ../src/plotting.py streams --input_raw ../data/raw/streams/prog_mass_reg_dataset_10000.h5 --plot_stream_beauty --beauty_mw_potential --beauty_planes xy
 ```
 
 ## Citation

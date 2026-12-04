@@ -13,8 +13,8 @@
 # A run_dir is runs/<dataset>/<model>/run_<idx>. For each run:
 #   OmniLearned  results/loss_history.csv from its own test split (raw units),
 #                then a single-process `omnilearned evaluate` on shared_test10000
-#   DeepSets     src/eval_deepsets_shared_test.py on the N=10000 test split
-#   all models   shared_test10000/bootstrap.csv (src/compute_bootstrap_shared_test.py):
+#   DeepSets     src/model.py eval-shared on the N=10000 test split
+#   all models   shared_test10000/bootstrap.csv (src/evaluate.py bootstrap):
 #                the test MSE and its bootstrap std over the shared test streams
 # A proxy pretrain gets only the first step.
 #
@@ -29,7 +29,7 @@ shared="shared_test${eval_dataset_size}"
 n_boot=${N_BOOT:-1000}
 
 bootstrap() {
-    run python "${REPO_ROOT}/src/compute_bootstrap_shared_test.py" --run_dir "$1" --n_boot "${n_boot}"
+    run python "${REPO_ROOT}/src/evaluate.py" bootstrap --run_dir "$1" --n_boot "${n_boot}"
 }
 
 # The model size an OmniLearned run was trained with (hparams.json; small if missing).
@@ -69,7 +69,7 @@ evaluate_one() {
             bootstrap "${run_dir}" || return 1
             return ;;
         deepsets*)
-            run python "${REPO_ROOT}/src/eval_deepsets_shared_test.py" \
+            run python "${REPO_ROOT}/src/model.py" eval-shared \
                 --repo_root "${REPO_ROOT}" --target_columns "${target_columns}" --task "${run_task}" \
                 --dataset_size "${dataset##*_}" --target_model "${model}" --run_idx "${idx}" \
                 --eval_dataset_size "${eval_dataset_size}" || return 1
@@ -84,7 +84,7 @@ evaluate_one() {
     fi
     run mkdir -p "${run_dir}/results"
     # Not fatal: the shared-test steps below do not need it.
-    run python "${REPO_ROOT}/src/omnilearned_summary.py" \
+    run python "${REPO_ROOT}/src/evaluate.py" summary \
         --json_path "${run_dir}/training_.json" \
         --npz_glob "${run_dir}/outputs__streams_*.npz" \
         --output_csv "${run_dir}/results/loss_history.csv" \
@@ -113,7 +113,7 @@ evaluate_one() {
             --num-classes 1 --num-feat 3 --num-coord 3 --mode regression --batch 4 \
             --local-interaction --interaction-type astro
     ) || return 1
-    run python "${REPO_ROOT}/src/omnilearned_summary.py" \
+    run python "${REPO_ROOT}/src/evaluate.py" summary \
         --json_path "${run_dir}/training_.json" \
         --npz_glob "${run_dir}/${shared}/outputs__streams_*.npz" \
         --output_csv "${run_dir}/${shared}/loss_history.csv" \
@@ -152,9 +152,9 @@ evaluate_baselines() {
     for n in "${sizes[@]}"; do
         data_name="${task_dir_prefix}${target_columns}_${n}"
         echo "=== baselines, ${data_name}"
-        run python "${REPO_ROOT}/src/run_average.py" --target_columns "${target_columns}" \
+        run python "${REPO_ROOT}/src/evaluate.py" average --target_columns "${target_columns}" \
             --task "${task}" --dataset_size "${n}" --eval_dataset_size "${eval_dataset_size}"
-        run python "${REPO_ROOT}/src/eigenvalue_regression.py" \
+        run python "${REPO_ROOT}/src/evaluate.py" eigen-baseline \
             --input_raw "${raw}/${task_raw_prefix}_${n}.h5" \
             --output_dir "${REPO_ROOT}/runs/${data_name}/eigenvalue_regression/run_0" \
             --eval_input_raw "${raw}/${task_raw_prefix}_${eval_dataset_size}.h5" \

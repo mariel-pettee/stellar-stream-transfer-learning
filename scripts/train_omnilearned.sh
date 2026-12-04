@@ -201,7 +201,7 @@ python3 - <<'PYEOF'
 import os, sys
 e = os.environ
 sys.path.insert(0, os.path.join(e["REPO_ROOT"], "src"))
-from write_hparams_json import write_hparams
+from model import write_hparams
 
 explicit = {
     "outdir": "./", "save_tag": "", "dataset": "streams", "path": e["HP_DATA_DIR"],

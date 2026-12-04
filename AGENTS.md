@@ -71,19 +71,19 @@ runs in `runs/<dataset>/<model>/run_<seed_idx>/`, e.g.
 - `dataset_size` ∈ `{40, 100, 300, 1000}` — the four sizes the paper reports. Size
   10000 exists only for its data: its test split is the shared test set, and its train
   split feeds the eigenvalue proxy. These five are all
-  [src/exp_paths.py](src/exp_paths.py)'s `VALID_DATASET_SIZES` accepts.
+  [src/utils.py](src/utils.py)'s `VALID_DATASET_SIZES` accepts.
 - `target_columns` for the real-stream task is `3d_x_y_z`, the only input. The proxy
   pretraining datasets have names without a task prefix (see below).
-- **Finetune data is shared per size**, in `data/processed/streams/<task>_<target_columns>_<size>/`: OmniLearned's
+- **Finetune data is shared per size**, in `data/processed/streams/<task>_<target_columns>_<size>/`:
   `streams/{train,val,test}/` with `input_stats.npz` and `target_stats.npz`, plus
-  `shared_test10000/` (see Normalization), and DeepSets' `deepsets_dataset.h5`, all
+  `shared_test10000/` (see Normalization), all
   written by `bash scripts/preprocess_data.sh streams`. Every model of a
   family at that size reads the same copy; only the initial weights differ. The training
   scripts run inside `runs/<dataset>/<model>/run_<idx>/` and read their data from
   `$REPO_ROOT/data/processed/<streams|shapes>/<dataset>` (`processed_dir` in
-  `scripts/common.sh`); `exp_paths.py` has
+  `scripts/common.sh`); `utils.py` has
   `get_processed_dir` and `get_processed_dir_of_run` for the same.
-- Path helpers in [src/exp_paths.py](src/exp_paths.py) (`dataset_key`,
+- Path helpers in [src/utils.py](src/utils.py) (`dataset_key`,
   `get_loss_history_csv_path`, …) are the canonical way to construct paths — use them
   rather than f-strings.
 - `.gitignore` ignores `runs/` and the contents of `data/` wholesale: data, checkpoints
@@ -98,12 +98,12 @@ runs in `runs/<dataset>/<model>/run_<seed_idx>/`, e.g.
   (about 25 GB), training data, per-run plots, logs and the subhalo task are not included.
   **The archive is fixed: do not repack it from the current `runs/`**, which can hold
   other runs (such as the SMHM-fixed reproduction) under the same folder names.
-- Tracked top-level dirs: `src/`, `scripts/`, `reproduce_results/`, `figures/` (every
+- Tracked top-level dirs: `src/`, `scripts/`, `reproduce_paper_results/`, `figures/` (every
   figure of the paper). Data lives in `data/`: the simulated streams in `data/raw/streams/`,
   each raw synthetic proxy in `data/raw/<proxy>/`, and the processed data in `data/processed/streams/` and `data/processed/shapes/`. Data and all
   model weights (`*.pt`, `*.pth`, `*.h5`) are **never** committed; `.gitignore` ignores
   the contents of both data folders. The stellar-to-halo mass relation that
-  [src/raw_data_generation.py](src/raw_data_generation.py) needs (the FIRE Latte/ELVIS fit
+  [src/simulate.py](src/simulate.py) needs (the FIRE Latte/ELVIS fit
   in Fig. 2(a) of Sales, Wetzel & Fattahi 2022, arXiv:2206.05295) is a constant in that
   file, `SMHM_TABLES`, and is extrapolated linearly above its last point
   (log10 M* = 8.3605).
@@ -124,19 +124,19 @@ pretraining tasks stay comparable.
 | `3d_proxy_gaussian_ellipsoid_10000` | `σ_x` |
 | `3d_x_y_z_eigenvalues_lambda1_10000` | `√λ₁` of the real-stream PCA |
 
-The six geometries come from [src/prepare_data.py](src/prepare_data.py), in two
+The six geometries come from [src/data.py](src/data.py), in two
 steps, like the streams (`bash scripts/generate_data.sh shapes`, then
 `bash scripts/preprocess_data.sh shapes`):
 
-1. **Raw**: `prepare_data.py --generate_proxy <proxy>` draws the point clouds and targets,
+1. **Raw**: `data.py prepare --generate_proxy <proxy>` draws the point clouds and targets,
    in raw units, into `data/raw/<proxy>/<proxy>_10000.h5`, in the layout of the raw
    stream files (`Cartesian_data`, `pid` with a `columns` attribute). The raw proxies are
-   `PROXY_SHAPES` in `prepare_data.py`. Each is drawn from its own numpy Generator, seeded
+   `PROXY_SHAPES` in `data.py`. Each is drawn from its own numpy Generator, seeded
    with `--seed` (0 by default) and the crc32 of its seed tag, so regenerating a proxy
    reproduces it exactly and no two proxies share random numbers. The two ellipsoids keep
    the seed tags of their earlier names (`3d_proxy_hard_ellipsoid`, `3d_proxy_ellipsoid`)
    so that they still draw the same numbers.
-2. **Processed**: `prepare_data.py --target_columns <proxy>` reads the raw file like a raw
+2. **Processed**: `data.py prepare --target_columns <proxy>` reads the raw file like a raw
    stream file, splits it 3:1:1 and normalizes it into
    `data/processed/shapes/<proxy>_10000/streams`. A raw proxy and its processed
    proxy have the same name. The three anisotropic proxies (`3d_proxy_box`,
@@ -144,7 +144,7 @@ steps, like the streams (`bash scripts/generate_data.sh shapes`, then
    file, one per axis. Processing keeps column 0, the longest axis (`PROXY_TARGET_COLUMN`).
 
 The eigen proxy is built by
-[src/make_eigen_lambda_from_streams.py](src/make_eigen_lambda_from_streams.py), which
+[src/data.py](src/data.py) `eigen-proxy`, which
 `preprocess_data.sh shapes` runs for λ₁
 (`--index K`, K = 1, 2, 3 → `3d_x_y_z_eigenvalues_lambda{K}_10000`), directly from the
 shared N=10000 finetune data, so the finetune data has to exist first. The
@@ -156,7 +156,7 @@ the **same** 6,000 / 2,000 / 2,000 streams as the N=10000 finetune split, only r
 There is no test leakage (pretraining uses the train split only), but for the 6,000-stream
 setting it is not independent data. λ₂ / λ₃ (`eigen_lambda2`, `eigen_lambda3`) are accepted
 by `train_omnilearned.sh proxy_pretrain` but are not among the paper's seven; build their
-data with `python src/make_eigen_lambda_from_streams.py --index 2` (or 3).
+data with `python src/data.py eigen-proxy --index 2` (or 3).
 
 Each proxy z-scores its targets in all three splits using **train-split statistics**,
 persisted to `streams/<proxy without 3d_proxy_>_stats.npz` (e.g.
@@ -164,7 +164,7 @@ persisted to `streams/<proxy without 3d_proxy_>_stats.npz` (e.g.
 proxies the statistics are computed over all three target columns and then sliced to column
 0, so they are the same numbers as with three targets.
 Its inputs are normalized with its own train split as well (`streams/input_stats.npz`, see
-Normalization). `prepare_data.py` raises `FileNotFoundError` if the train split was not
+Normalization). `data.py prepare` raises `FileNotFoundError` if the train split was not
 processed first.
 
 Rotation augmentation (a random 3D rotation in the draw function) is applied to
@@ -195,13 +195,12 @@ each proxy its own, each downstream size its own. Val and test reuse the train n
   never per point cloud, so a cloud keeps its overall size and its position relative to
   the others (a proxy's target *is* its size). All splits are transformed, test included,
   because a model has to see test inputs on the scale it was trained on. One function
-  computes the statistics, [src/exp_paths.py](src/exp_paths.py) `compute_input_stats`,
+  computes the statistics, [src/utils.py](src/utils.py) `compute_input_stats`,
   which returns a per-axis mean and std (all that one scale) applied as
-  `(x - mean) / std`. OmniLearned data stores the
+  `(x - mean) / std`. The split files store the
   transformed inputs and the numbers in `streams/input_stats.npz` of its `data/processed/<group>/<dataset>/`
-  ([src/prepare_data.py](src/prepare_data.py), `standardize_input`); DeepSets keeps raw
-  coordinates in `deepsets_dataset.h5` and applies the same transform on the fly
-  ([src/dataset.py](src/dataset.py), `train_input_stats`).
+  ([src/data.py](src/data.py), `standardize_input`). OmniLearned and DeepSets
+  read the same split files; DeepSets' loader is `StreamDataset` in [src/model.py](src/model.py).
 - **Target**: the downstream target is z-scored in train, val and test, and in the
   shared test copy, all with the train split's numbers (`streams/target_stats.npz`,
   which also stores `all_splits=True`). Predictions and targets are both mapped back
@@ -219,8 +218,7 @@ each proxy its own, each downstream size its own. Val and test reuse the train n
   every size, `data/processed/streams/<dataset>/shared_test10000/streams/test/`: the size-10000 test split with inputs
   normalized and the target z-scored with that size's stats.
   [scripts/evaluate_run.sh](scripts/evaluate_run.sh) scores each run on
-  its own size's copy, and DeepSets transforms the size-10000 `deepsets_dataset.h5` test
-  split on the fly.
+  its own size's copy; this holds for every model, DeepSets and the mean baseline included.
 - The released jet and OmniCosmos checkpoints are used as they are; only our own proxy
   pretraining follows the rules above.
 - The training-free baselines (mean prediction, eigenvalue regression) read raw data and
@@ -228,8 +226,7 @@ each proxy its own, each downstream size its own. Val and test reuse the train n
 
 ## Two model families
 
-1. **In-house DeepSets baseline** ([src/main.py](src/main.py) + [src/model.py](src/model.py)
-   + [src/dataset.py](src/dataset.py)): MLP encoder → mean+max+std pooling, hidden dim
+1. **In-house DeepSets baseline** ([src/model.py](src/model.py) `train`): MLP encoder → mean+max+std pooling, hidden dim
    1024, in the `deepsets` model folder. Trained with
    [scripts/train_deepsets.sh](scripts/train_deepsets.sh); `MODEL_SUFFIX`
    is appended to the folder and job name, `LR` sets the learning rate (default 1e-3).
@@ -238,7 +235,7 @@ each proxy its own, each downstream size its own. Val and test reuse the train n
      `train_deepsets.sh` refuses
      to start unless `RESUME=1` (continue it, e.g. after a timeout) or `FORCE=1` (delete
      `run_N` and retrain). The epoch count comes from `EPOCHS` or `EPOCH_NUM` (default 100).
-   - [src/eval_deepsets_shared_test.py](src/eval_deepsets_shared_test.py) reads the
+   - [src/model.py](src/model.py) `eval-shared` reads the
      hidden size from the checkpoint (`encoder.0.weight` is `[hidden, input_dim]`), not
      from the folder name.
 2. **OmniLearned transformer** (external CLI): every `omnilearned_*` and `omnicosmos_*`
@@ -261,8 +258,8 @@ each proxy its own, each downstream size its own. Val and test reuse the train n
    `LOCAL=1` too.
 
 Both families share the same per-run output convention: each `run_<idx>/` ends up with a
-`loss_history.csv` — written by [src/omnilearned_summary.py](src/omnilearned_summary.py)
-for the OmniLearned family, directly by `main.py` for baselines. **Evaluation reads only
+`loss_history.csv` — written by [src/evaluate.py](src/evaluate.py) `summary`
+for the OmniLearned family, directly by `model.py train` for DeepSets. **Evaluation reads only
 that CSV.**
 
 These models are regression-only. Classification support (`--mode`, accuracy, confusion
@@ -284,7 +281,7 @@ by half. The checkpoint's `ema_body` is a running average of `body`, not extra w
 and is never counted. Which column the paper reports as "model size" is not settled.
 `deepsets` is 46% of OmniLearned-s by total and 76% by backbone.
 
-[src/count_params.py](src/count_params.py) reproduces the table from the checkpoints
+[src/evaluate.py](src/evaluate.py) `count-params` reproduces the table from the checkpoints
 (terminal only): it counts every `run_0` checkpoint of each family at the four sizes
 and warns if they disagree. It reports only the OmniLearned sizes listed in its
 `OMNILEARNED_SIZES`, currently just small; the medium row above was counted from a model
@@ -335,12 +332,12 @@ The most coupled piece in the repo:
    [scripts/preprocess_data.sh](scripts/preprocess_data.sh) and every
    OmniLearned run reads it via `--path`.
 
-**Adding a new proxy** touches: [src/prepare_data.py](src/prepare_data.py) (synthesis
-branch + argparse choices), [src/proxy_gallery.py](src/proxy_gallery.py) (a `render_*` function, a panel in
+**Adding a new proxy** touches: [src/data.py](src/data.py) (synthesis
+branch + argparse choices), [src/plotting.py](src/plotting.py) `gallery` (a `render_*` function, a panel in
 `make_combined_gallery`'s `GRID` and `PANEL_NAMES`, if it is to appear in the paper's figure),
 `geometry_proxies` / `all_proxies` and `proxy_column` in [scripts/common.sh](scripts/common.sh),
-[reproduce_results/reproduce_main_figure.ipynb](reproduce_results/reproduce_main_figure.ipynb) (model list)
-and [src/print_r2.py](src/print_r2.py) (`_TABLE_MODELS`).
+[reproduce_paper_results/reproduce_main_figure.ipynb](reproduce_paper_results/reproduce_main_figure.ipynb) (model list)
+and the model registry at the top of [src/results.py](src/results.py) (`FOLDER_NAMES`, `TABLE_MODELS`).
 
 **Forgetting the notebook's model list is silent** — the model is simply skipped
 with "no valid results found". (`evaluate_run.sh all` finds runs by folder, so it needs
@@ -392,7 +389,7 @@ Useful patterns:
   `omnilearned_scratch_lr1e-4`, the folder name the figure notebook expects. DeepSets has
   the same kind of sweep, through `scripts/train_deepsets.sh` with the same two
   variables (`deepsets_lr5e-4`, …). Both sweeps, with their lrs, are declared in
-  `LR_SWEEPS` in [src/build_results_table.py](src/build_results_table.py). At each size
+  `LR_SWEEPS` in [src/results.py](src/results.py). At each size
   the figure shows each swept model at the lr with the lowest mean best-val loss once
   every lr of the sweep has all its seeds; until then at the default lr if that has all
   its seeds, and not at all otherwise (each such size is printed). The table lists every
@@ -420,13 +417,13 @@ before `sbatch`.
 ## Evaluation flow
 
 1. Each training job ends with `bash scripts/evaluate_run.sh <its run_dir>`, which does
-   all of its evaluation: [src/omnilearned_summary.py](src/omnilearned_summary.py)
-   (OmniLearned) or `main.py` (DeepSets, during training) writes
+   all of its evaluation: [src/evaluate.py](src/evaluate.py) `summary`
+   (OmniLearned) or `model.py train` (DeepSets, during training) writes
    `run_<idx>/results/loss_history.csv` on the run's own split; then the best-val
    checkpoint is scored on the shared 2,000-stream test set (a single-process
    `omnilearned evaluate`, or
-   [src/eval_deepsets_shared_test.py](src/eval_deepsets_shared_test.py)), and
-   [src/compute_bootstrap_shared_test.py](src/compute_bootstrap_shared_test.py)
+   [src/model.py](src/model.py) `eval-shared`), and
+   [src/evaluate.py](src/evaluate.py) `bootstrap`
    (`--run_dir`) adds the bootstrap error bar. A proxy pretrain gets only the first step. Everything from the shared-test evaluation
    lands in `run_<idx>/shared_test10000/`: the predictions (`outputs__streams_0.npz` for
    OmniLearned, `predictions.npz` for DeepSets), `loss_history.csv` and `bootstrap.csv`.
@@ -450,9 +447,9 @@ before `sbatch`.
    So the `Best Val MSE` column of the step-4 CSV is the real validation loss on each run's
    own split. **Step 4 reads only `bootstrap.csv`**, so a run without one is silently left
    out of the figure.
-4. [reproduce_results/reproduce_main_figure.ipynb](reproduce_results/reproduce_main_figure.ipynb)
+4. [reproduce_paper_results/reproduce_main_figure.ipynb](reproduce_paper_results/reproduce_main_figure.ipynb)
    feeds a list of `(target_columns, dataset_size, target_model, display_name)` tuples to
-   `build_table` in [src/build_results_table.py](src/build_results_table.py), which finds
+   `build_table` in [src/results.py](src/results.py), which finds
    the best-val epoch, reads the test loss at that epoch, aggregates across seeds, and
    emits the CSV, the scatter plot and the LaTeX table.
 
@@ -460,20 +457,20 @@ The 4th field is a **display name**: paths still resolve via the on-disk folder 
 while the CSV `Model` column and the plot legend use the display name.
 
 To look at specific runs without touching any figure, use
-[src/print_r2.py](src/print_r2.py): `python src/print_r2.py SIZE:MODEL[:RUNS] ...` prints
+`python src/results.py print SIZE:MODEL[:RUNS] ...`, which prints
 each run's R² and a summary in the appendix-table form, and writes nothing. Without
 `:RUNS` it reads the figure's runs at that size, and `--table` uses the same runs; both
-come from its `_FIGURE_RUNS`, which must match the notebook's `indices`.
+come from its `FIGURE_RUNS`, which must match the notebook's `indices`.
 
 ## Figure generation
 
-[reproduce_results/reproduce_main_figure.ipynb](reproduce_results/reproduce_main_figure.ipynb) is the one
+[reproduce_paper_results/reproduce_main_figure.ipynb](reproduce_paper_results/reproduce_main_figure.ipynb) is the one
 place the paper's figures and table are made. Run top to bottom, it writes the main figure and the two residual
 figures (PNG and PDF) into `figures/`, and the appendix LaTeX table and the CSV into
-`reproduce_results/`. It needs **no raw data**: it reads each run's `shared_test10000/bootstrap.csv` in the
+`reproduce_paper_results/`. It needs **no raw data**: it reads each run's `shared_test10000/bootstrap.csv` in the
 result folders (from `paper_runs.tar.gz`, which its first cells check has been
 extracted, so a missing extraction stops it instead of dropping every model) and the sidecar
-`reproduce_results/prog_mass_labels_10000_test.npy` for `Var(y_test)`; only the two residual
+`reproduce_paper_results/prog_mass_labels_10000_test.npy` for `Var(y_test)`; only the two residual
 figures also read predictions (see their bullet below). Its settings are the
 paper's: R², seeds 0–9 at N = 24 and 60 and 0–2 at N = 180 and 600 (`indices`, a
 {dataset size: runs} dict; the training-free `eigenvalue_regression` has only `run_0`),
@@ -481,10 +478,10 @@ a y-axis from 0 to 1 (`r2_ymin`, 0 by default), and nested error bars (`combine_
 with `error_column="Test_Loss_Bootstrap_Std"`: outer = seed s.e.m. ⊕ mean bootstrap std,
 where the seed term is the sample std over seeds / √n and the bootstrap term is not
 divided by √n, because every seed is scored on the same test set and its sampling error
-does not average out; inner band = mean bootstrap std). `build_results_table.py` makes only these outputs and has no command
-line; to look at numbers in the terminal, use [src/print_r2.py](src/print_r2.py).
+does not average out; inner band = mean bootstrap std). `build_table` makes only these outputs; to look at numbers in the terminal, use
+`python src/results.py print`.
 
-Conventions inside [src/build_results_table.py](src/build_results_table.py):
+Conventions inside [src/results.py](src/results.py) (the figures themselves are drawn in [src/plotting.py](src/plotting.py)):
 
 - **`epochs` (the notebook passes 100, the training default) is a cutoff on the `Epoch`
   column**: rows above it are dropped before the best-val row is picked, and a run left
@@ -493,18 +490,18 @@ Conventions inside [src/build_results_table.py](src/build_results_table.py):
   `shared_test10000/loss_history.csv`. So for runs trained longer than 100 epochs, pass
   at least `EPOCH_NUM`, or every run whose best epoch is past 100 is dropped.
 - Each category (baseline / physics / synthetic / eigen) has a fixed list of colors in
-  `_CATEGORY_STYLE`, handed out in rank order to the members present, and too many
+  `CATEGORY_STYLE`, handed out in rank order to the members present, and too many
   members in one category raises `ValueError`. Because of that a model's color depends
   on which models the figure has (one more baseline ranked first shifts every baseline
   color), so colors must not be hard-coded per model. The optional models (OmniLearned-m,
   PCA λ₂ / λ₃) are the exception: they take a fixed shade of their base
-  model's color from `_OPTIONAL_MODEL_COLORS` and sit next to it in rank, while the
+  model's color from `OPTIONAL_MODEL_COLORS` and sit next to it in rank, while the
   category swatches still go to the paper's models only. Adding an optional model
   therefore never recolors anything, and every figure without one is byte-identical to
-  before. A new model needs a `_PRETTY_MODEL_NAMES` entry and a rank, plus either an
-  `_OPTIONAL_MODEL_COLORS` entry or another swatch.
+  before. A new model needs a `PRETTY_MODEL_NAMES` entry and a rank, plus either an
+  `OPTIONAL_MODEL_COLORS` entry or another swatch.
 
-- `_PRETTY_MODEL_NAMES` affects **plot legends and the LaTeX table only**. The CSV
+- `PRETTY_MODEL_NAMES` affects **plot legends and the LaTeX table only**. The CSV
   `Model` column keeps the raw display names so it stays parseable by exact name.
 - `generate_scatter_plot` treats the x-axis as **categorical**: the dataset sizes
   are drawn evenly spaced even though their ratios differ. Vertical
@@ -549,10 +546,10 @@ Conventions inside [src/build_results_table.py](src/build_results_table.py):
   percentiles as a band. A swept model is named by its base name (`OmniLearned_Scratch`)
   and takes the lr the main figure shows; colors and markers come from the main figure,
   with scratch in the grey of its band and the baseline circle. It reads each run's shared-test predictions through
-  `compute_bootstrap_shared_test.load_predictions` (OmniLearned's are z-scored and mapped
+  `evaluate.load_predictions` (OmniLearned's are z-scored and mapped
   back with the size's `target_stats.npz`) and raises if any run has none.
 
-[src/proxy_gallery.py](src/proxy_gallery.py) writes only the paper's figure,
+`python src/plotting.py gallery` writes only the paper's figure,
 `figures/gallery_combined.{png,pdf}` (its `--output_dir` default), with
 `--input_raw data/raw/streams/prog_mass_reg_dataset_10000.h5` (required). The per-proxy galleries
 and `gallery_eigen` it used to write were dropped with their code, as the paper uses none of

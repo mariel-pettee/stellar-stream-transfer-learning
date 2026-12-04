@@ -8,7 +8,7 @@
 # STL_REPO_ROOT for that reason.
 #
 # Common env settings:
-#   TASK     prog_mass (default) or subhalo. Mirrors TASKS in src/exp_paths.py.
+#   TASK     prog_mass (default) or subhalo. Mirrors TASKS in src/utils.py.
 #   DRY_RUN  1 = print each sbatch/torchrun/python command instead of running it.
 
 set -euo pipefail
@@ -29,8 +29,8 @@ target_columns="3d_x_y_z"
 eval_dataset_size=10000
 
 # The geometry proxies, by short name. eigen_lambda<K> is built from the
-# N=10000 streams (src/make_eigen_lambda_from_streams.py); the six shapes are
-# drawn by src/prepare_data.py --generate_proxy.
+# N=10000 streams (src/data.py eigen-proxy); the six shapes are
+# drawn by src/data.py prepare --generate_proxy.
 geometry_proxies=(cube bounded_ball gaussian_ball gaussian_ellipsoid bounded_ellipsoid box)
 all_proxies=("${geometry_proxies[@]}" eigen_lambda1)
 
@@ -45,7 +45,7 @@ proxy_column() {
 
 # Gives a dataset's processed-data folder: data/processed/shapes/<name> for a
 # pretraining dataset, data/processed/streams/<name> for a real-stream one.
-# Mirrors processed_group in src/exp_paths.py.
+# Mirrors processed_group in src/utils.py.
 #   processed_dir 3d_proxy_cube_10000
 processed_dir() {
     case "$1" in

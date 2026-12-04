@@ -28,10 +28,6 @@
 REPO_ROOT="${STL_REPO_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 source "${REPO_ROOT}/scripts/common.sh"
 
-case "${task}" in
-    prog_mass) gen_script=raw_data_generation.py ;;
-    subhalo)   gen_script=raw_data_generation_subhalo.py ;;
-esac
 raw_dir="${REPO_ROOT}/data/raw/streams"
 
 # Simulates one stream dataset. Workers: SLURM_CPUS_PER_TASK, else all CPUs.
@@ -41,7 +37,7 @@ simulate_streams() {
     # One thread per worker process, so the workers do not over-subscribe the CPUs.
     export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1
     echo "Simulating ${n} streams (TASK=${task}) on $(hostname), start $(date)"
-    run python "${REPO_ROOT}/src/${gen_script}" \
+    run python "${REPO_ROOT}/src/simulate.py" "${task}" \
         --num_streams "${n}" \
         --output "${raw_dir}/${task_raw_prefix}_${n}.h5"
     echo "End $(date)"
@@ -85,7 +81,7 @@ case "${1:-}" in
                 echo "[skip] ${out} exists (FORCE=1 to make it again)"
                 continue
             fi
-            run python "${REPO_ROOT}/src/prepare_data.py" \
+            run python "${REPO_ROOT}/src/data.py" prepare \
                 --generate_proxy "${column}" --dataset_size 10000 --output_raw "${out}"
         done
         ;;

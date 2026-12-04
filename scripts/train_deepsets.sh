@@ -13,14 +13,15 @@
 #SBATCH --mail-type=ALL
 #SBATCH --mail-user=jianhao.wu@wisc.edu
 #
-# Trains the DeepSets baseline (src/main.py, hidden width 1024: 1,252,481
+# Trains the DeepSets baseline (src/model.py train, hidden width 1024: 1,252,481
 # parameters), then runs evaluate_run.sh on it. Run it with bash; it submits
 # itself as an array job, one run_<idx>/ per seed (0-2).
 #
 #   bash scripts/train_deepsets.sh
 #
 # Output: runs/<task>_3d_x_y_z_<N>/deepsets<MODEL_SUFFIX>/run_<idx>/.
-# Data:   data/processed/streams/<task>_3d_x_y_z_<N>/deepsets_dataset.h5.
+# Data:   data/processed/streams/<task>_3d_x_y_z_<N>/streams/ (the split files
+#         OmniLearned also reads) and shared_test10000/ for the evaluation.
 #
 # A run_<idx> that already has a checkpoint is refused, unless:
 #   RESUME=1  continue it from checkpoints/checkpoint_latest.pth (e.g. after a timeout)
@@ -42,13 +43,10 @@ source "${REPO_ROOT}/scripts/common.sh"
 dataset_size=${DATASET_SIZE:-1000}
 suffix=${MODEL_SUFFIX:-}
 data_name="${task_dir_prefix}${target_columns}_${dataset_size}"
-h5_file="$(processed_dir "${data_name}")/deepsets_dataset.h5"
+data_dir="$(processed_dir "${data_name}")"
 model_dir="${REPO_ROOT}/runs/${data_name}/deepsets${suffix}"
 
-if [[ ! -f "${h5_file}" ]]; then
-    echo "Error: ${h5_file} not found; make it with scripts/preprocess_data.sh streams" >&2
-    exit 1
-fi
+require_downstream_data "${data_dir}" || exit 1
 
 # ---- Submit step.
 if [[ -z "${STL_IN_JOB:-}" && -z "${LOCAL:-}" ]]; then
@@ -92,8 +90,8 @@ fi
 
 run mkdir -p "${run_dir}"
 [[ -n "${DRY_RUN:-}" ]] || cd "${run_dir}"
-run python "${REPO_ROOT}/src/main.py" \
-    --h5_file "${h5_file}" \
+run python "${REPO_ROOT}/src/model.py" train \
+    --data_dir "${data_dir}" \
     --run_idx "${idx}" \
     --epochs "${epochs}" \
     --batch_size "${BATCH_SIZE:-32}" \
