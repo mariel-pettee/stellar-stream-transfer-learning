@@ -55,7 +55,7 @@ evaluate_one() {
     run_dir="$(cd "$1" && pwd)"
     model="$(basename "$(dirname "${run_dir}")")"
     dataset="$(basename "$(dirname "$(dirname "${run_dir}")")")"
-    data_dir="${REPO_ROOT}/data/processed/${dataset}"
+    data_dir="$(processed_dir "${dataset}")"
     idx="${run_dir##*/run_}"
     case "${dataset}" in
         prog_mass_*) run_task=prog_mass ;;

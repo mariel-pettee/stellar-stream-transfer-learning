@@ -2,13 +2,13 @@
 # Turns the raw data from generate_data.sh into training data in data/processed/.
 # Run it directly with bash (no GPU needed).
 #
-#   bash scripts/preprocess_data.sh streams   real streams, every size:
+#   bash scripts/preprocess_data.sh streams   real streams, every size, in data/processed/streams/:
 #       <task>_3d_x_y_z_<N>/streams/            OmniLearned train/val/test (3:1:1), inputs and
 #                                               target z-scored with this size's train split
 #       <task>_3d_x_y_z_<N>/shared_test10000/   the N=10000 test split, normalized the same way;
 #                                               every model of this size is scored on it
 #       <task>_3d_x_y_z_<N>/deepsets_dataset.h5 DeepSets' file (raw x, y, z and target)
-#   bash scripts/preprocess_data.sh proxies   pretraining data, 3d_proxy_<shape>_10000/streams
+#   bash scripts/preprocess_data.sh shapes    pretraining data in data/processed/shapes/: 3d_proxy_<shape>_10000/streams
 #       for the six shapes (only the longest axis is kept as the target) and
 #       3d_x_y_z_eigenvalues_lambda1_10000/streams (from the prog_mass N=10000 streams)
 #   bash scripts/preprocess_data.sh           both
@@ -24,7 +24,6 @@ REPO_ROOT="${STL_REPO_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 source "${REPO_ROOT}/scripts/common.sh"
 activate_env
 
-processed="${REPO_ROOT}/data/processed"
 raw="${REPO_ROOT}/data/raw"
 
 # Runs src/prepare_data.py into <data_dir>.tmp, then moves the named items
@@ -50,7 +49,7 @@ preprocess_streams() {
     list_or_default sizes DATASET_SIZES 40 100 300 1000 10000
     for n in "${sizes[@]}"; do
         raw_file="${raw}/streams/${task_raw_prefix}_${n}.h5"
-        data_dir="${processed}/${task_dir_prefix}${target_columns}_${n}"
+        data_dir="$(processed_dir "${task_dir_prefix}${target_columns}_${n}")"
         echo "=== ${task_dir_prefix}${target_columns}_${n}"
 
         if require_downstream_data "${data_dir}" 2>/dev/null; then
@@ -76,11 +75,11 @@ preprocess_streams() {
     done
 }
 
-preprocess_proxies() {
+preprocess_shapes() {
     local proxy column data_dir raw_file
     for proxy in "${all_proxies[@]}"; do
         column="$(proxy_column "${proxy}")"
-        data_dir="${processed}/${column}_10000"
+        data_dir="$(processed_dir "${column}_10000")"
         echo "=== ${column}_10000"
         if require_proxy_data "${data_dir}" 2>/dev/null; then
             echo "[skip] complete"
@@ -92,13 +91,13 @@ preprocess_proxies() {
         if [[ "${proxy}" == eigen_lambda* ]]; then
             # Same streams and split as the prog_mass N=10000 data, with the
             # stream's K-th PCA scale as the target.
-            require_downstream_data "${processed}/prog_mass_${target_columns}_10000"
+            require_downstream_data "$(processed_dir "prog_mass_${target_columns}_10000")"
             run python "${REPO_ROOT}/src/make_eigen_lambda_from_streams.py" --index "${proxy#eigen_lambda}"
             continue
         fi
         raw_file="${raw}/${column}/${column}_10000.h5"
         if [[ ! -f "${raw_file}" ]]; then
-            echo "Error: ${raw_file} not found; run scripts/generate_data.sh proxies first" >&2
+            echo "Error: ${raw_file} not found; run scripts/generate_data.sh shapes first" >&2
             exit 1
         fi
         prepare "${data_dir}" "streams" \
@@ -109,7 +108,7 @@ preprocess_proxies() {
 
 case "${1:-all}" in
     streams) preprocess_streams ;;
-    proxies) preprocess_proxies ;;
-    all)     preprocess_streams; preprocess_proxies ;;
-    *) echo "Usage: bash scripts/preprocess_data.sh [streams|proxies|all]" >&2; exit 1 ;;
+    shapes) preprocess_shapes ;;
+    all)     preprocess_streams; preprocess_shapes ;;
+    *) echo "Usage: bash scripts/preprocess_data.sh [streams|shapes|all]" >&2; exit 1 ;;
 esac

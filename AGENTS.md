@@ -61,7 +61,8 @@ split.
 
 Each experiment, or dataset, has a name, `<task>_<target_columns>_<dataset_size>` (e.g.
 `prog_mass_3d_x_y_z_300`), or `<proxy>_10000` for a pretraining dataset (e.g.
-`3d_proxy_cube_10000`). Its processed data lives in `data/processed/<dataset>/`, and its
+`3d_proxy_cube_10000`). Its processed data lives in `data/processed/streams/<dataset>/`
+(`data/processed/shapes/<dataset>/` for a pretraining dataset), and its
 runs in `runs/<dataset>/<model>/run_<seed_idx>/`, e.g.
 `runs/prog_mass_3d_x_y_z_300/omnilearned_scratch/run_0/`.
 
@@ -73,13 +74,14 @@ runs in `runs/<dataset>/<model>/run_<seed_idx>/`, e.g.
   [src/exp_paths.py](src/exp_paths.py)'s `VALID_DATASET_SIZES` accepts.
 - `target_columns` for the real-stream task is `3d_x_y_z`, the only input. The proxy
   pretraining datasets have names without a task prefix (see below).
-- **Finetune data is shared per size**, in `data/processed/<task>_<target_columns>_<size>/`: OmniLearned's
+- **Finetune data is shared per size**, in `data/processed/streams/<task>_<target_columns>_<size>/`: OmniLearned's
   `streams/{train,val,test}/` with `input_stats.npz` and `target_stats.npz`, plus
   `shared_test10000/` (see Normalization), and DeepSets' `deepsets_dataset.h5`, all
   written by `bash scripts/preprocess_data.sh streams`. Every model of a
   family at that size reads the same copy; only the initial weights differ. The training
   scripts run inside `runs/<dataset>/<model>/run_<idx>/` and read their data from
-  `$REPO_ROOT/data/processed/<dataset>`; `exp_paths.py` has
+  `$REPO_ROOT/data/processed/<streams|shapes>/<dataset>` (`processed_dir` in
+  `scripts/common.sh`); `exp_paths.py` has
   `get_processed_dir` and `get_processed_dir_of_run` for the same.
 - Path helpers in [src/exp_paths.py](src/exp_paths.py) (`dataset_key`,
   `get_loss_history_csv_path`, …) are the canonical way to construct paths — use them
@@ -92,13 +94,13 @@ runs in `runs/<dataset>/<model>/run_<seed_idx>/`, e.g.
   it always matches the notebook of the same commit.
   The archive holds the paper's runs at the four downstream sizes: every run's `.csv`,
   `.npz`, `.json` and `invocation.txt`, plus each size's
-  `data/processed/<dataset>/streams/target_stats.npz` and `input_stats.npz`. Checkpoints
+  `data/processed/streams/<dataset>/streams/target_stats.npz` and `input_stats.npz`. Checkpoints
   (about 25 GB), training data, per-run plots, logs and the subhalo task are not included.
   **The archive is fixed: do not repack it from the current `runs/`**, which can hold
   other runs (such as the SMHM-fixed reproduction) under the same folder names.
 - Tracked top-level dirs: `src/`, `scripts/`, `reproduce_results/`, `figures/` (every
   figure of the paper). Data lives in `data/`: the simulated streams in `data/raw/streams/`,
-  each raw synthetic proxy in `data/raw/<proxy>/`, and `data/processed/` (empty for now). Data and all
+  each raw synthetic proxy in `data/raw/<proxy>/`, and the processed data in `data/processed/streams/` and `data/processed/shapes/`. Data and all
   model weights (`*.pt`, `*.pth`, `*.h5`) are **never** committed; `.gitignore` ignores
   the contents of both data folders. The stellar-to-halo mass relation that
   [src/raw_data_generation.py](src/raw_data_generation.py) needs (the FIRE Latte/ELVIS fit
@@ -123,8 +125,8 @@ pretraining tasks stay comparable.
 | `3d_x_y_z_eigenvalues_lambda1_10000` | `√λ₁` of the real-stream PCA |
 
 The six geometries come from [src/prepare_data.py](src/prepare_data.py), in two
-steps, like the streams (`bash scripts/generate_data.sh proxies`, then
-`bash scripts/preprocess_data.sh proxies`):
+steps, like the streams (`bash scripts/generate_data.sh shapes`, then
+`bash scripts/preprocess_data.sh shapes`):
 
 1. **Raw**: `prepare_data.py --generate_proxy <proxy>` draws the point clouds and targets,
    in raw units, into `data/raw/<proxy>/<proxy>_10000.h5`, in the layout of the raw
@@ -136,14 +138,14 @@ steps, like the streams (`bash scripts/generate_data.sh proxies`, then
    so that they still draw the same numbers.
 2. **Processed**: `prepare_data.py --target_columns <proxy>` reads the raw file like a raw
    stream file, splits it 3:1:1 and normalizes it into
-   `data/processed/<proxy>_10000/streams`. A raw proxy and its processed
+   `data/processed/shapes/<proxy>_10000/streams`. A raw proxy and its processed
    proxy have the same name. The three anisotropic proxies (`3d_proxy_box`,
    `3d_proxy_bounded_ellipsoid`, `3d_proxy_gaussian_ellipsoid`) have **3 targets** in the raw
    file, one per axis. Processing keeps column 0, the longest axis (`PROXY_TARGET_COLUMN`).
 
 The eigen proxy is built by
 [src/make_eigen_lambda_from_streams.py](src/make_eigen_lambda_from_streams.py), which
-`preprocess_data.sh proxies` runs for λ₁
+`preprocess_data.sh shapes` runs for λ₁
 (`--index K`, K = 1, 2, 3 → `3d_x_y_z_eigenvalues_lambda{K}_10000`), directly from the
 shared N=10000 finetune data, so the finetune data has to exist first. The
 script copies the finetune inputs as they are (already normalized with the N=10000 train
@@ -196,7 +198,7 @@ each proxy its own, each downstream size its own. Val and test reuse the train n
   computes the statistics, [src/exp_paths.py](src/exp_paths.py) `compute_input_stats`,
   which returns a per-axis mean and std (all that one scale) applied as
   `(x - mean) / std`. OmniLearned data stores the
-  transformed inputs and the numbers in `streams/input_stats.npz` of its `data/processed/<dataset>/`
+  transformed inputs and the numbers in `streams/input_stats.npz` of its `data/processed/<group>/<dataset>/`
   ([src/prepare_data.py](src/prepare_data.py), `standardize_input`); DeepSets keeps raw
   coordinates in `deepsets_dataset.h5` and applies the same transform on the fly
   ([src/dataset.py](src/dataset.py), `train_input_stats`).
@@ -214,7 +216,7 @@ each proxy its own, each downstream size its own. Val and test reuse the train n
 - **Shared test set**: one set of 2,000 test streams scores every size, but each size's
   models must see its inputs transformed with that size's own input stats. So
   [scripts/preprocess_data.sh](scripts/preprocess_data.sh) writes, for
-  every size, `data/processed/<dataset>/shared_test10000/streams/test/`: the size-10000 test split with inputs
+  every size, `data/processed/streams/<dataset>/shared_test10000/streams/test/`: the size-10000 test split with inputs
   normalized and the target z-scored with that size's stats.
   [scripts/evaluate_run.sh](scripts/evaluate_run.sh) scores each run on
   its own size's copy, and DeepSets transforms the size-10000 `deepsets_dataset.h5` test
@@ -329,7 +331,7 @@ The most coupled piece in the repo:
    taken from `pretrained_models/`.
 3. Every omnilearned-family model at a given `(target_columns, dataset_size)` trains on
    **identical** real-stream data — only the initial checkpoint differs — so the data dir
-   is generated **once** into `data/processed/<task>_<target_columns>_<size>/` by
+   is generated **once** into `data/processed/streams/<task>_<target_columns>_<size>/` by
    [scripts/preprocess_data.sh](scripts/preprocess_data.sh) and every
    OmniLearned run reads it via `--path`.
 

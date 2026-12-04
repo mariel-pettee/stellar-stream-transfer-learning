@@ -20,7 +20,7 @@
 #   bash scripts/train_deepsets.sh
 #
 # Output: runs/<task>_3d_x_y_z_<N>/deepsets<MODEL_SUFFIX>/run_<idx>/.
-# Data:   data/processed/<task>_3d_x_y_z_<N>/deepsets_dataset.h5.
+# Data:   data/processed/streams/<task>_3d_x_y_z_<N>/deepsets_dataset.h5.
 #
 # A run_<idx> that already has a checkpoint is refused, unless:
 #   RESUME=1  continue it from checkpoints/checkpoint_latest.pth (e.g. after a timeout)
@@ -42,7 +42,7 @@ source "${REPO_ROOT}/scripts/common.sh"
 dataset_size=${DATASET_SIZE:-1000}
 suffix=${MODEL_SUFFIX:-}
 data_name="${task_dir_prefix}${target_columns}_${dataset_size}"
-h5_file="${REPO_ROOT}/data/processed/${data_name}/deepsets_dataset.h5"
+h5_file="$(processed_dir "${data_name}")/deepsets_dataset.h5"
 model_dir="${REPO_ROOT}/runs/${data_name}/deepsets${suffix}"
 
 if [[ ! -f "${h5_file}" ]]; then
@@ -82,7 +82,7 @@ if [[ -f "${run_dir}/checkpoints/checkpoint_latest.pth" ]]; then
         resume_flag=(--resume)
     elif [[ "${FORCE:-}" == 1 ]]; then
         echo "FORCE=1: deleting run_${idx} and training from scratch."
-        rm -rf "${run_dir}"
+        run rm -rf "${run_dir}"
     else
         echo "Error: ${run_dir} already has a checkpoint. Set RESUME=1 to continue it," \
              "FORCE=1 to retrain it, or a MODEL_SUFFIX to write somewhere else." >&2
@@ -90,8 +90,8 @@ if [[ -f "${run_dir}/checkpoints/checkpoint_latest.pth" ]]; then
     fi
 fi
 
-mkdir -p "${run_dir}"
-cd "${run_dir}"
+run mkdir -p "${run_dir}"
+[[ -n "${DRY_RUN:-}" ]] || cd "${run_dir}"
 run python "${REPO_ROOT}/src/main.py" \
     --h5_file "${h5_file}" \
     --run_idx "${idx}" \

@@ -15,7 +15,7 @@
 #   bash scripts/generate_data.sh streams   simulate the streams with GALA, one
 #                                           128-CPU job per size, into
 #                                           data/raw/streams/<task>_reg_dataset_<N>.h5
-#   bash scripts/generate_data.sh proxies   draw the six geometry proxies (no job;
+#   bash scripts/generate_data.sh shapes    draw the six geometry proxies (no job;
 #                                           a few minutes) into
 #                                           data/raw/3d_proxy_<shape>/3d_proxy_<shape>_10000.h5
 #
@@ -76,7 +76,7 @@ case "${1:-}" in
             submit_self "${raw_dir}" "${args[@]}" "${REPO_ROOT}/scripts/generate_data.sh" "${n}"
         done
         ;;
-    proxies)
+    shapes)
         activate_env
         for proxy in "${geometry_proxies[@]}"; do
             column="$(proxy_column "${proxy}")"
@@ -90,7 +90,7 @@ case "${1:-}" in
         done
         ;;
     *)
-        echo "Usage: bash scripts/generate_data.sh streams|proxies" >&2
+        echo "Usage: bash scripts/generate_data.sh streams|shapes" >&2
         exit 1
         ;;
 esac

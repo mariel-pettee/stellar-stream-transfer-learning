@@ -2,7 +2,7 @@
 
 It also draws the raw synthetic proxies (--generate_proxy), which it then processes like the raw stream files.
 The OmniLearned data is split 3:1:1 into train/val/test in stream order, with inputs normalized and targets z-scored with train-split statistics, in every split.
-It is run by scripts/preprocess_data.sh (processing) and scripts/generate_data.sh proxies (--generate_proxy).
+It is run by scripts/preprocess_data.sh (processing) and scripts/generate_data.sh shapes (--generate_proxy).
 """
 import argparse
 import h5py
@@ -29,7 +29,7 @@ def parse_args():
     parser = argparse.ArgumentParser()
     parser.add_argument('--input_raw', type=str, help="Raw HDF5 to process: a raw stream file or a raw proxy file")
     parser.add_argument('--output_dir', type=str,
-                        help="Data folder to write, e.g. data/processed/prog_mass_3d_x_y_z_40 (the scripts write to a temporary folder and move it into place)")
+                        help="Data folder to write, e.g. data/processed/streams/prog_mass_3d_x_y_z_40 (the scripts write to a temporary folder and move it into place)")
     parser.add_argument('--dataset_size', type=int, choices=VALID_DATASET_SIZES, required=True)
     parser.add_argument('--target_model', type=str, choices=['deepsets', 'omnilearned'])
     parser.add_argument('--task', type=str, choices=list(TASKS), default=DEFAULT_TASK,

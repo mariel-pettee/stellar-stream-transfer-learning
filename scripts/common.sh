@@ -34,12 +34,23 @@ eval_dataset_size=10000
 geometry_proxies=(cube bounded_ball gaussian_ball gaussian_ellipsoid bounded_ellipsoid box)
 all_proxies=("${geometry_proxies[@]}" eigen_lambda1)
 
-# Gives a proxy's dataset name (its data/processed/ and runs/ folder, without
-# the _<size> suffix), e.g. cube -> 3d_proxy_cube.
+# Gives a proxy's dataset name (its data/processed/shapes/ and runs/ folder,
+# without the _<size> suffix), e.g. cube -> 3d_proxy_cube.
 proxy_column() {
     case "$1" in
         eigen_lambda[123]) echo "3d_x_y_z_eigenvalues_lambda${1#eigen_lambda}" ;;
         *) echo "3d_proxy_$1" ;;
+    esac
+}
+
+# Gives a dataset's processed-data folder: data/processed/shapes/<name> for a
+# pretraining dataset, data/processed/streams/<name> for a real-stream one.
+# Mirrors processed_group in src/exp_paths.py.
+#   processed_dir 3d_proxy_cube_10000
+processed_dir() {
+    case "$1" in
+        3d_proxy_*|3d_x_y_z_eigenvalues*) echo "${REPO_ROOT}/data/processed/shapes/$1" ;;
+        *)                                echo "${REPO_ROOT}/data/processed/streams/$1" ;;
     esac
 }
 
@@ -119,7 +130,7 @@ job_limits() {
 
 # Refuses data that is not in the normalized form preprocess_data.sh writes,
 # so a missed regeneration step stops a job instead of training on stale data.
-# $1: a data/processed/<task>_3d_x_y_z_<size> folder.
+# $1: a data/processed/streams/<task>_3d_x_y_z_<size> folder.
 require_downstream_data() {
     local data_dir="$1" need
     for need in streams/train/train_streams.hdf5 streams/val/val_streams.hdf5 \
@@ -139,13 +150,13 @@ require_downstream_data() {
     fi
 }
 
-# $1: a proxy's data/processed/<proxy column>_10000 folder.
+# $1: a proxy's data/processed/shapes/<proxy column>_10000 folder.
 require_proxy_data() {
     local data_dir="$1" need
     for need in streams/train/train_streams.hdf5 streams/val/val_streams.hdf5 \
             streams/test/test_streams.hdf5 streams/input_stats.npz; do
         if [[ ! -f "${data_dir}/${need}" ]]; then
-            echo "Error: ${data_dir}/${need} not found; prepare it with scripts/preprocess_data.sh proxies" >&2
+            echo "Error: ${data_dir}/${need} not found; prepare it with scripts/preprocess_data.sh shapes" >&2
             return 1
         fi
     done

@@ -56,7 +56,7 @@ def hidden_dim_from_checkpoint(state_dict, override):
 def shared_deepsets_h5(repo_root, target_columns, dataset_size, task):
     """Gives the path of one size's DeepSets dataset, a single copy shared by every DeepSets run at that size (like OmniLearned's streams/ next to it).
 
-    Returns data/processed/<task>_<target_columns>_<size>/deepsets_dataset.h5 under repo_root.
+    Returns data/processed/streams/<task>_<target_columns>_<size>/deepsets_dataset.h5 under repo_root.
 
     `repo_root`: the repo root, where the experiment folders are.
     `target_columns`, `dataset_size`: pick the experiment folder, e.g. 3d_x_y_z and 1000.

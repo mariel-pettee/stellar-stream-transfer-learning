@@ -19,13 +19,16 @@ LABEL_KEYS = tuple(t["label_key"] for t in TASKS.values())
 PRETRAIN_COLUMN_PREFIXES = ("3d_proxy_", "3d_x_y_z_eigenvalues")
 
 # Processed data and runs live in two separate trees under the repo root, each with one folder per dataset_key:
-# data/processed/<dataset_key>/ (written by the data-preparation scripts) and runs/<dataset_key>/<model>/run_<idx>/.
+# data/processed/<group>/<dataset_key>/ (written by the data-preparation scripts) and runs/<dataset_key>/<model>/run_<idx>/.
+# <group> is "streams" for a real-stream dataset and "shapes" for a pretraining dataset (see processed_group).
 PROCESSED_DIR = Path("data") / "processed"
+PROCESSED_STREAMS_GROUP = "streams"
+PROCESSED_SHAPES_GROUP = "shapes"
 RUNS_DIR = "runs"
 
 # Every downstream model is also scored on one shared test set, the test split of this dataset size.
 # Each run keeps everything from that evaluation in run_<idx>/shared_test<N>/: the predictions (outputs__streams_0.npz for OmniLearned, predictions.npz otherwise), loss_history.csv and bootstrap.csv.
-# OmniLearned reads that test split from its own size's data/processed/<dataset_key>/shared_test<N>/.
+# OmniLearned reads that test split from its own size's data/processed/streams/<dataset_key>/shared_test<N>/.
 EVAL_DATASET_SIZE = 10000
 SHARED_TEST_CSV = "loss_history.csv"
 BOOTSTRAP_CSV = "bootstrap.csv"
@@ -76,8 +79,16 @@ def dataset_key(target_columns, dataset_size, task=DEFAULT_TASK):
     return f"{prefix}{target_columns}_{size}"
 
 
+def processed_group(key):
+    """Gives the data/processed/ subfolder that holds a dataset: "shapes" for a pretraining dataset, else "streams".
+
+    `key`: a dataset_key, e.g. 'prog_mass_3d_x_y_z_40' or '3d_proxy_cube_10000'.
+    """
+    return PROCESSED_SHAPES_GROUP if key.startswith(PRETRAIN_COLUMN_PREFIXES) else PROCESSED_STREAMS_GROUP
+
+
 def get_processed_dir(repo_root, target_columns, dataset_size, task=DEFAULT_TASK):
-    """Gives a dataset's processed-data folder, <repo_root>/data/processed/<dataset_key>/.
+    """Gives a dataset's processed-data folder, <repo_root>/data/processed/<group>/<dataset_key>/ (group as in processed_group).
 
     It holds streams/ (the OmniLearned splits and stats), and for a downstream dataset also shared_test<N>/ and deepsets_dataset.h5.
 
@@ -86,7 +97,8 @@ def get_processed_dir(repo_root, target_columns, dataset_size, task=DEFAULT_TASK
     `repo_root`: the repo root.
     `target_columns`, `dataset_size`, `task`: as in dataset_key.
     """
-    return Path(repo_root) / PROCESSED_DIR / dataset_key(target_columns, dataset_size, task)
+    key = dataset_key(target_columns, dataset_size, task)
+    return Path(repo_root) / PROCESSED_DIR / processed_group(key) / key
 
 
 def get_dataset_dir(repo_root, target_columns, dataset_size, task=DEFAULT_TASK):
@@ -160,12 +172,13 @@ def load_input_stats(path):
 def get_processed_dir_of_run(run_dir):
     """Gives the processed-data folder that a run folder trains on, from the run folder's own path.
 
-    Returns <repo_root>/data/processed/<dataset_key>/ as a Path, for run_dir = <repo_root>/runs/<dataset_key>/<model>/run_<idx>.
+    Returns <repo_root>/data/processed/<group>/<dataset_key>/ as a Path, for run_dir = <repo_root>/runs/<dataset_key>/<model>/run_<idx>.
 
     `run_dir`: a run folder.
     """
     run_dir = Path(run_dir).resolve()
-    return run_dir.parents[3] / PROCESSED_DIR / run_dir.parents[1].name
+    key = run_dir.parents[1].name
+    return run_dir.parents[3] / PROCESSED_DIR / processed_group(key) / key
 
 
 def get_run_dir(repo_root, target_columns, dataset_size, target_model, run_idx, task=DEFAULT_TASK):

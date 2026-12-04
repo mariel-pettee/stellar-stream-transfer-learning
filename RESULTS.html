@@ -48,20 +48,24 @@ ul.diff { max-width:900px; }
 </section>
 
 <section><h2>Quickstart</h2>
+<p class="note">Activate the project environment first (see the README's Installation section). Run every command from the repository root. The training scripts submit their own SLURM jobs, one per seed (3 seeds). Add <code>LOCAL=1 RUN_IDX=&lt;seed&gt;</code> to train in the current shell on a 4-GPU node instead.</p>
 <ol class="steps">
-<li>Simulate the streams:
-<pre>cd scripts &amp;&amp; NUM_STREAMS_LIST="40 10000" bash prepare_raw_data_submission.sh &amp;&amp; cd ..</pre></li>
-<li>Prepare the training data and the proxies:
-<pre>DATASET_SIZES="40 10000" bash scripts/prepare_data_omnilearned.sh
-DATASET_SIZES="40 10000" bash scripts/prepare_data_deepsets.sh
-bash scripts/prepare_data_proxy_pretrain.sh
-cd src &amp;&amp; python make_eigen_lambda_from_streams.py --index 1 &amp;&amp; cd ..</pre></li>
-<li>Fit and score the eigenvalue regression at N = 24:
-<pre>DATASET_SIZES=40 bash scripts/eval_shared_test10000_nonML.sh
-DATASET_SIZES=40 bash scripts/compute_bootstrap_shared_test_all.sh</pre></li>
-<li>Pretrain and fine-tune the neural-network models at N = 24, 3 seeds each. <i>Not run yet; this step gets its commands when the runs are done.</i></li>
-<li>Draw the figure:
-<pre>module load texlive/2024 &amp;&amp; python src/make_plots.py</pre></li>
+<li>Simulate the streams (N = 40 and the 10,000-stream set) and draw the geometry proxies:
+<pre>DATASET_SIZES="40 10000" bash scripts/generate_data.sh streams
+bash scripts/generate_data.sh shapes</pre></li>
+<li>Make the training data, the shared test set and the proxy pretraining data:
+<pre>DATASET_SIZES="40 10000" bash scripts/preprocess_data.sh</pre></li>
+<li>Fit and score the two non-ML baselines (mean and eigenvalue regression) at N = 24:
+<pre>DATASET_SIZES=40 bash scripts/evaluate_run.sh baselines</pre></li>
+<li>Train the neural-network models at N = 24. Each job also scores its run on the shared test set.
+<pre>for kind in scratch jet camels quijote; do
+  DATASET_SIZE=40 bash scripts/train_omnilearned.sh $kind
+done
+DATASET_SIZE=40 LR=1e-2 MODEL_SUFFIX=_lr1e-2 bash scripts/train_deepsets.sh</pre>
+<i>The proxy pretrains and their finetunes are not run yet. This step gets their commands when they are done.</i></li>
+<li>Draw the figure. Load TeX first:
+<pre>module load texlive/2024
+python src/make_plots.py</pre></li>
 </ol>
 </section>
 </main></body></html>

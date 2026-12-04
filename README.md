@@ -69,8 +69,8 @@ bash scripts/preprocess_data.sh streams
 
 The first command draws each of the 6 geometry shapes' raw point clouds into `data/raw/3d_proxy_<shape>/`. The second splits and normalizes them for pretraining. The three anisotropic shapes (box, bounded ellipsoid, Gaussian ellipsoid) are drawn with all three axes as targets, and only the longest axis is kept as the regression target, so every shape has one target. The second command also makes the stream eigenvalue dataset from the N=10000 stream simulations, with the longest axis as regression target, so run it after the stream preprocessing:
 ```
-bash scripts/generate_data.sh proxies
-bash scripts/preprocess_data.sh proxies
+bash scripts/generate_data.sh shapes
+bash scripts/preprocess_data.sh shapes
 ```
 
 ## Pre-training the geometry models & fine-tuning and evaluating all the models.

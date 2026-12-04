@@ -92,7 +92,7 @@ def parse_args():
     p.add_argument('--run_dir', type=str, default=None,
                     help="One runs/<task>_<target_columns>_<size>/<model>/run_<idx> dir instead of "
                          "--dataset_size/--target_model/--run_idxs; its target stats are read "
-                         "from its dataset's data/processed/<dataset>/streams/.")
+                         "from its dataset's data/processed/streams/<dataset>/streams/.")
     p.add_argument('--run_idxs', nargs='+', type=int, default=[0],
                     help="Which run(s) to bootstrap (default: just run_0 -- bootstrap "
                          "fixes a single trained model, it's not a cross-seed statistic).")

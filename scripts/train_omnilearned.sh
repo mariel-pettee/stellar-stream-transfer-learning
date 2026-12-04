@@ -29,7 +29,8 @@
 #
 # Output: runs/<task>_3d_x_y_z_<N>/<model><MODEL_SUFFIX>/run_<idx>/, and
 # runs/<proxy column>_10000/omnilearned_proxy_pretrain<MODEL_SUFFIX>/run_<idx>/
-# for a pretrain. Data: the same name under data/processed/.
+# for a pretrain. Data: the same name under data/processed/streams/ (a
+# pretrain: data/processed/shapes/).
 #
 # Env:
 #   TASK            prog_mass (default) | subhalo
@@ -97,7 +98,7 @@ case "${kind}" in
     *) usage ;;
 esac
 model_dir="${REPO_ROOT}/runs/${data_name}/${model}${suffix}"
-data_dir="${REPO_ROOT}/data/processed/${data_name}"
+data_dir="$(processed_dir "${data_name}")"
 
 case "${size}" in
     small) ;;
@@ -158,15 +159,15 @@ else
     idx=${SLURM_ARRAY_TASK_ID:-0}
 fi
 run_dir="${model_dir}/run_${idx}"
-mkdir -p "${run_dir}"
-cd "${run_dir}"
+run mkdir -p "${run_dir}"
+[[ -n "${DRY_RUN:-}" ]] || cd "${run_dir}"
 
 # Copy the checkpoint into the run folder every time: an old copy left there
 # from an earlier pretraining would otherwise be finetuned from silently.
 if [[ -n "${load_tag}" ]]; then
-    if [[ -f "../best_model_${load_tag}.pt" ]]; then
-        cp "../best_model_${load_tag}.pt" ./
-    elif [[ "${kind}" != jet ]]; then
+    if [[ -f "${model_dir}/best_model_${load_tag}.pt" ]]; then
+        run cp "${model_dir}/best_model_${load_tag}.pt" ./
+    elif [[ "${kind}" != jet && -z "${DRY_RUN:-}" ]]; then
         echo "Error: ${model_dir}/best_model_${load_tag}.pt not found" >&2; exit 1
     fi
 fi
@@ -183,7 +184,9 @@ if [[ -n "${load_tag}" ]]; then
     train_args+=(--lr-factor "${lr_factor}" --fine-tune --pretrain-tag "${load_tag}")
 fi
 
-# Reproducibility records, written before training so they exist even if it fails.
+# Reproducibility records, written before training so they exist even if it
+# fails. A dry run skips them, so that it writes nothing.
+if [[ -z "${DRY_RUN:-}" ]]; then
 cat > invocation.txt <<EOF
 # Recorded: $(date -Iseconds)   Host: $(hostname)   SLURM_JOB_ID: ${SLURM_JOB_ID:-none}
 # Re-run (all settings explicit):
@@ -214,6 +217,7 @@ for key in ("JOB_ID", "ARRAY_JOB_ID", "ARRAY_TASK_ID", "NTASKS", "NODELIST"):
     slurm[key.lower()] = e.get("SLURM_" + key, "")
 write_hparams("hparams.json", explicit=explicit, slurm=slurm)
 PYEOF
+fi
 
 echo "[${kind}${proxy:+ ${proxy}}] run ${run_dir}"
 echo "  size ${size}, epochs ${epochs}, lr ${lr}, wd ${wd}, batch ${batch}${load_tag:+, pretrain ${load_tag}, lr_factor ${lr_factor}}"
