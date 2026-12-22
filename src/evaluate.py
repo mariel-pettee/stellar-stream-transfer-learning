@@ -5,6 +5,8 @@ Subcommands:
         Turns an OmniLearned run's training_.json and test predictions into a loss_history.csv and diagnostic plots.
     python src/evaluate.py bootstrap --run_dir <run dir>
         Computes the bootstrap error bar of one run's shared-test MSE (bootstrap.csv).
+    python src/evaluate.py cosmo-r2 --run_dir <run dir>
+        Computes the test R^2 of Omega_m and sigma_8, and their bootstrap stds, of one CosmoBench run (cosmo_r2.csv).
     python src/evaluate.py eigen-baseline --input_raw ... --output_dir ...
         Fits the PCA-eigenvalue regression baseline.
     python src/evaluate.py average --dataset_size N
@@ -739,6 +741,61 @@ def count_params(args):
 # Command line
 # ---------------------------------------------------------------------------
 
+# ---------------------------------------------------------------------------
+# cosmo-r2: test R^2 of a CosmoBench run (Figure 2 of the paper)
+# ---------------------------------------------------------------------------
+
+COSMO_TARGETS = ("Omega_m", "sigma_8")
+COSMO_R2_CSV = "cosmo_r2.csv"
+
+
+def bootstrap_r2(predictions, targets, n_boot, seed):
+    """Resamples the test samples with replacement n_boot times, as OmniCosmos does, and computes R^2 of each target on each resample.
+
+    Returns an (n_boot, n_targets) array.
+
+    `predictions`, `targets`: (n_test, n_targets) arrays, in the same units.
+    `n_boot`: the number of resamples.
+    `seed`: the RNG seed.
+    """
+    from sklearn.metrics import r2_score
+    rng = np.random.default_rng(seed)
+    n_test = len(targets)
+    out = np.empty((n_boot, targets.shape[1]))
+    for b in range(n_boot):
+        idx = rng.integers(0, n_test, size=n_test)
+        out[b] = r2_score(targets[idx], predictions[idx], multioutput="raw_values")
+    return out
+
+
+def cosmo_r2(args):
+    """Scores one CosmoBench run (scripts/train_omnilearned.sh with TARGET=camels or quijote) on the full CosmoBench test split.
+
+    Reads the run's outputs__<target>_<rank>.npz files (one per GPU of `omnilearned evaluate`, each a contiguous part
+    of the test split), and writes <run_dir>/results/cosmo_r2.csv: one row per target (Omega_m, sigma_8) with the test
+    R^2, the std of R^2 over n_boot bootstrap resamples of the test set, and the number of test simulations.
+    The targets are not standardized in the CosmoBench data, so R^2 is in their own units.
+    """
+    from sklearn.metrics import r2_score
+    run_dir = Path(args.run_dir).resolve()
+    dataset = run_dir.parent.parent.name.split("_")[0]
+    files = sorted(run_dir.glob(f"outputs__{dataset}_*.npz"), key=lambda f: int(f.stem.rsplit("_", 1)[1]))
+    if not files:
+        raise FileNotFoundError(f"No outputs__{dataset}_*.npz in {run_dir}; run omnilearned evaluate first")
+    parts = [np.load(f) for f in files]
+    predictions = np.concatenate([d["prediction"].reshape(len(d["prediction"]), -1) for d in parts])
+    targets = np.concatenate([d["pid"].reshape(len(d["pid"]), -1) for d in parts])
+    r2 = r2_score(targets, predictions, multioutput="raw_values")
+    boot = bootstrap_r2(predictions, targets, args.n_boot, args.seed)
+    table = pd.DataFrame({"Target": COSMO_TARGETS[:targets.shape[1]], "R2": r2,
+                          "R2_Bootstrap_Std": boot.std(axis=0), "N_Test": len(targets)})
+    out = run_dir / "results" / COSMO_R2_CSV
+    out.parent.mkdir(parents=True, exist_ok=True)
+    table.to_csv(out, index=False)
+    print(table.to_string(index=False))
+    print(f"Saved {out}")
+
+
 def parse_args():
     """Reads the subcommand and its options from the command line.
 
@@ -786,6 +843,13 @@ def parse_args():
     p.add_argument('--n_boot', type=int, default=1000)
     p.add_argument('--seed', type=int, default=0)
     p.set_defaults(func=bootstrap)
+
+    p = sub.add_parser("cosmo-r2", help="test R^2 of a CosmoBench run, with bootstrap stds",
+                       description=cosmo_r2.__doc__, formatter_class=raw)
+    p.add_argument('--run_dir', type=str, required=True, help="A runs/<camels|quijote>_<N>/<model>/run_<idx> dir")
+    p.add_argument('--n_boot', type=int, default=1000)
+    p.add_argument('--seed', type=int, default=0)
+    p.set_defaults(func=cosmo_r2)
 
     p = sub.add_parser("eigen-baseline", help="PCA-eigenvalue regression baseline",
                        description=EIGEN_BASELINE_DOC, formatter_class=raw)

@@ -9,14 +9,15 @@
 #                                               every model of this size is scored on it
 #   bash scripts/preprocess_data.sh shapes    pretraining data in data/processed/shapes/: 3d_proxy_<shape>_10000/streams
 #       for the six shapes (only the longest axis is kept as the target) and
-#       3d_x_y_z_eigenvalues_lambda1_10000/streams (from the prog_mass N=10000 streams)
+#       3d_x_y_z_eigenvalues_lambda1_10000/streams (from the prog_mass N=10000 streams),
+#       and the eight CosmoBench pretraining datasets (both targets kept)
 #   bash scripts/preprocess_data.sh           both
 #
 # Complete data is skipped. Incomplete or old-format data stops the script:
 # delete it and rerun. Each dataset is written to a temporary folder and moved
 # into place only after src/data.py prepare succeeds.
 #
-# Env: TASK (prog_mass | subhalo), DATASET_SIZES (streams; default
+# Env: SHAPES (shapes; default all), TASK (prog_mass | subhalo), DATASET_SIZES (streams; default
 # "40 100 300 1000 10000"), DRY_RUN.
 
 REPO_ROOT="${STL_REPO_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
@@ -67,7 +68,8 @@ preprocess_streams() {
 
 preprocess_shapes() {
     local proxy column data_dir raw_file
-    for proxy in "${all_proxies[@]}"; do
+    list_or_default shapes SHAPES "${all_proxies[@]}"
+    for proxy in "${shapes[@]}"; do
         column="$(proxy_column "${proxy}")"
         data_dir="$(processed_dir "${column}_10000")"
         echo "=== ${column}_10000"

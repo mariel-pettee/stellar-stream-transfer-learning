@@ -32,7 +32,11 @@ eval_dataset_size=10000
 # N=10000 streams (src/data.py eigen-proxy); the six shapes are
 # drawn by src/data.py prepare --generate_proxy.
 geometry_proxies=(cube bounded_ball gaussian_ball gaussian_ellipsoid bounded_ellipsoid box)
-all_proxies=("${geometry_proxies[@]}" eigen_lambda1)
+# The pretraining datasets of the CosmoBench figure (Figure 2), also drawn by
+# src/data.py prepare --generate_proxy (jetclass and shapenet are downloaded
+# first). Their clouds are zero-padded to 5000 points and have 2 targets.
+cosmo_proxies=(random_points gaussian_iso gaussian_aniso sphere_shell cellular_automata lognormal jetclass shapenet)
+all_proxies=("${geometry_proxies[@]}" eigen_lambda1 "${cosmo_proxies[@]}")
 
 # Gives a proxy's dataset name (its data/processed/shapes/ and runs/ folder,
 # without the _<size> suffix), e.g. cube -> 3d_proxy_cube.
@@ -52,6 +56,18 @@ processed_dir() {
         3d_proxy_*|3d_x_y_z_eigenvalues*) echo "${REPO_ROOT}/data/processed/shapes/$1" ;;
         *)                                echo "${REPO_ROOT}/data/processed/streams/$1" ;;
     esac
+}
+
+# Gives the number of regression targets of a processed dataset (the width of
+# pid in its train split); 1 if the file is not there (e.g. a dry run).
+#   num_targets data/processed/shapes/3d_proxy_lognormal_10000
+num_targets() {
+    local f="$1/streams/train/train_streams.hdf5"
+    if [[ -f "${f}" ]]; then
+        python -c 'import sys, h5py; p = h5py.File(sys.argv[1], "r")["pid"]; print(p.shape[1] if p.ndim > 1 else 1)' "${f}"
+    else
+        echo 1
+    fi
 }
 
 # Reads a space-separated env var into an array, or uses the defaults.

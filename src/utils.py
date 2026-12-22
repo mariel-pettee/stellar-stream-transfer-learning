@@ -156,13 +156,29 @@ def compute_input_stats(train_inputs):
 
     Returns (mean, std) arrays with one entry per axis, applied as (x - mean) / std: the mean is each axis's mean over every particle of every cloud, and every std is the same number, the std of all x, y and z values pooled after each axis is centred, i.e. the square root of the average of the three axis variances.
 
+    Padding rows (all three coordinates zero, see padding_mask) are left out. The streams and the geometric
+    shapes have none; the CosmoBench pretraining datasets have clouds of variable size, zero-padded.
+
     `train_inputs`: the train split, of shape (n_clouds, n_particles, 3) holding x, y, z.
     """
     if train_inputs.shape[-1] != 3:
         raise ValueError(f"Expected x, y, z inputs, got {train_inputs.shape[-1]} features")
-    mean = train_inputs.mean(axis=(0, 1), dtype=np.float64)
-    scale = np.sqrt(train_inputs.var(axis=(0, 1), dtype=np.float64).mean())
+    pad = padding_mask(train_inputs)
+    points = train_inputs[~pad] if pad.any() else train_inputs.reshape(-1, 3)
+    mean = points.mean(axis=0, dtype=np.float64)
+    scale = np.sqrt(points.var(axis=0, dtype=np.float64).mean())
     return mean, np.full(3, scale)
+
+
+def padding_mask(inputs):
+    """Marks the padding rows of zero-padded point clouds: the rows whose x, y and z are all zero.
+
+    Returns a bool array of shape inputs.shape[:-1]. OmniLearned treats a point as padding when its z is 0, so
+    padding rows must stay exactly zero after normalization.
+
+    `inputs`: point clouds, of shape (..., 3).
+    """
+    return (inputs == 0).all(axis=-1)
 
 
 def load_input_stats(path):

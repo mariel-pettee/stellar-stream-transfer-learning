@@ -25,6 +25,11 @@ dependencies = [
     "colossus",
     "gala==1.9.1",
     "ipykernel",
+    # Downloads of the jetclass (ROOT files) and shapenet (parquet) pretraining datasets.
+    "requests",
+    "uproot",
+    "awkward",
+    "pyarrow",
 ]
 
 # No importable package of our own -- src/ is used via sys.path.insert / running

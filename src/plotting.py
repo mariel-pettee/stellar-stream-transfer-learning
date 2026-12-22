@@ -1,6 +1,6 @@
 r"""Draws every figure of the project: the paper figures, the stream figures and the diagnostic plots of training and evaluation.
 
-- Paper figures: Figure 1 (generate_scatter_plot) and the residual figures (generate_residual_plot), which results.py build_table draws, and the proxy gallery (the `gallery` subcommand).
+- Paper figures: Figure 1 (generate_scatter_plot), Figure 2 (generate_cosmo_plot) and the residual figures (generate_residual_plot), which results.py build_table draws, and the proxy gallery (the `gallery` subcommand).
 - Stream figures (the `streams` subcommand): the mass-eigenvalue scaling relations and a single-stream figure for presentations.
 - Diagnostic plots: the loss curves and prediction plots that training (model.py) and evaluation (evaluate.py) write next to each run.
 
@@ -9,6 +9,7 @@ Each paper and stream figure applies the paper style (use_paper_style) when it i
 
     python src/plotting.py gallery --input_raw data/raw/streams/prog_mass_reg_dataset_10000.h5
     python src/plotting.py streams --input_raw data/raw/streams/prog_mass_reg_dataset_10000.h5 --plot_scaling
+    python src/plotting.py datasets    # figures/fig{1,2}_datasets{_raw,}.png: example #1 of each dataset, before and after preprocessing
 """
 import argparse
 import os
@@ -31,7 +32,7 @@ from data import (
     sample_gaussian_ball,
     sample_gaussian_ellipsoid,
 )
-from utils import pca_axes, random_rotation, sqrt_eigenvalues
+from utils import REPO_ROOT, pca_axes, random_rotation, sqrt_eigenvalues
 
 
 # ---------------------------------------------------------------------------
@@ -260,6 +261,113 @@ def generate_scatter_plot(df, save_plot_path, r2_reference_var, styles, scratch_
     plt.savefig(pdf_plot_path, dpi=300, bbox_inches='tight')
     print(f"Saved scatter plot -> {pdf_plot_path}")
     plt.close()
+
+
+# ---------------------------------------------------------------------------
+# Figure 2 (Omega_m) and Figure 7 (sigma_8): test R^2 on CosmoBench, one panel per dataset
+# ---------------------------------------------------------------------------
+
+def generate_cosmo_plot(panels, save_plot_path, styles, scratch_ref, model_label, ylabel):
+    """Draws Figure 2 (Omega_m) or Figure 7 (sigma_8): one panel per CosmoBench dataset, with the test R^2 of each model at each fine-tuning size, as PNG and PDF.
+
+    Returns nothing.
+
+    `panels`: [(title, columns, rows), ...], top to bottom. `columns` is [(N, n_seeds or None), ...] in x order; a column with
+    None has no runs and stays empty. `rows` is a list of dicts with keys N, model, r2, total, stat (R^2 units).
+    `save_plot_path`: the PNG path; the PDF goes next to it under the same name.
+    `styles`: [(model, marker, color), ...] in legend order.
+    `scratch_ref`: the model drawn as the scratch band instead of as points.
+    `model_label`: a function from model to legend label.
+    `ylabel`: the y-axis label, e.g. r"$\Omega_m$ R$^2$".
+    """
+    use_paper_style(whitegrid=True)
+    fig, axes = plt.subplots(len(panels), 1, figsize=(12, 4.6 * len(panels)), squeeze=False)
+    legend_rank = {m: i for i, (m, _, _) in enumerate(styles)}
+    style_of = {m: (marker, color) for m, marker, color in styles}
+    total_grey, stat_grey, line_grey = '0.85', '0.68', SCRATCH_LINE_GREY
+    dodge_width, band_width = 0.7, 0.05
+    drawn = {}  # model -> legend handle
+    present = set()  # every model drawn, also those drawn only below R^2 = 0
+
+    for ax, (title, columns, rows) in zip(axes[:, 0], panels):
+        x_of = {n: i for i, (n, _) in enumerate(columns)}
+        for i, (n, _) in enumerate(columns):
+            col = [r for r in rows if r['N'] == n]
+            points = sorted((r for r in col if r['model'] != scratch_ref),
+                            key=lambda r: (-r['r2'], legend_rank[r['model']]))
+            slots = np.linspace(-dodge_width / 2, dodge_width / 2, len(points)) if len(points) > 1 else [0]
+            for r, slot in zip(points, slots):
+                marker, color = style_of[r['model']]
+                x = i + slot
+                present.add(r['model'])
+                kw = dict(marker=marker, color=color, markersize=8, markeredgecolor='black',
+                          markeredgewidth=0.6, linestyle='none', alpha=0.85, zorder=4)
+                # As in Figure 1: a model below R^2 = 0 is drawn at 0 without error bar or band.
+                if r['r2'] < 0:
+                    ax.plot([x], [0.0], clip_on=False, **kw)
+                    continue
+                ax.add_patch(Rectangle((x - band_width / 2, r['r2'] - r['stat']), band_width, 2 * r['stat'],
+                                       facecolor=color, edgecolor='none', alpha=0.35, zorder=3))
+                h = ax.errorbar([x], [r['r2']], yerr=[r['total']], capsize=5, elinewidth=1.5,
+                                label=model_label(r['model']), **kw)
+                drawn.setdefault(r['model'], h)
+            for r in col:
+                if r['model'] == scratch_ref:
+                    span = [i - 0.5, i + 0.5]
+                    ax.fill_between(span, r['r2'] - r['total'], r['r2'] + r['total'], color=total_grey, linewidth=0, zorder=1)
+                    ax.fill_between(span, r['r2'] - r['stat'], r['r2'] + r['stat'], color=stat_grey, linewidth=0, zorder=1)
+                    ax.hlines(r['r2'], *span, colors=line_grey, linewidth=1.5, zorder=2)
+
+        def _tick(n, seeds):
+            return f"N = {n}\n" + ("(no runs)" if seeds is None else f"({seeds} seed{'s' if seeds > 1 else ''})")
+        ax.set_xticks(range(len(columns)))
+        ax.set_xticklabels([_tick(n, s) for n, s in columns], fontsize=17)
+        ax.tick_params(axis='y', labelsize=16)
+        ax.xaxis.grid(False)
+        ax.tick_params(axis='x', length=0)
+        ax.set_xlim(-0.5, len(columns) - 0.5)
+        for i in range(len(columns)):
+            if i % 2 == 0:
+                ax.axvspan(i - 0.5, i + 0.5, color='0.5', alpha=0.06, linewidth=0, zorder=0)
+            if i < len(columns) - 1:
+                ax.axvline(i + 0.5, color='0.75', linewidth=1.0, zorder=0)
+        ax.set_ylim(0.0, 1.0)
+        ax.set_title(title, fontsize=20)
+        ax.set_ylabel(ylabel, fontsize=20)
+    axes[-1, 0].set_xlabel("Fine-Tuning dataset size", fontsize=20)
+
+    # One legend, in the bottom panel, in the empty space of the two empty columns.
+    handles = [(Rectangle((0, 0), 1, 1, facecolor=total_grey, edgecolor='none'),
+                Line2D([], [], color=line_grey, linewidth=1.5))]
+    labels = [model_label(scratch_ref) + " (mean $\\pm$ total uncert.)"]
+    for m, marker, color in styles:
+        if m in drawn:
+            handles.append(drawn[m])
+        elif m in present:
+            # Every point of this model is below R^2 = 0, so it has no error bar to reuse: a marker-only handle.
+            handles.append(Line2D([], [], marker=marker, color=color, markersize=8, markeredgecolor='black',
+                                  markeredgewidth=0.6, linestyle='none', alpha=0.85))
+        else:
+            continue
+        labels.append(model_label(m))
+    grey = '0.45'
+    cap = Line2D([], [], marker='_', markersize=6, markeredgewidth=1.2, color=grey)
+    error_key = ErrorbarContainer(
+        (Line2D([], [], marker='o', linestyle='none', markersize=4, color=grey, markeredgecolor='black', markeredgewidth=0.5),
+         (cap, cap), (LineCollection([], colors=grey, linewidths=1.2),)), has_yerr=True)
+    handles += [error_key, Rectangle((0, 0), 1, 1, facecolor=stat_grey, edgecolor='none')]
+    labels += ["Total uncertainty", "Stat. uncertainty (bootstrap)"]
+    axes[-1, 0].legend(handles=handles, labels=labels, loc='lower right', bbox_to_anchor=(0.997, 0.03), borderaxespad=0,
+                       ncol=2, fontsize=13, framealpha=0.9, labelspacing=0.2, columnspacing=0.6, handlelength=1.3,
+                       handletextpad=0.5, borderpad=0.3, handler_map={error_key: HandlerErrorbar(yerr_size=0.7)})
+
+    fig.tight_layout()
+    fig.savefig(save_plot_path, dpi=300, bbox_inches='tight')
+    print(f"Saved Figure 2 -> {save_plot_path}")
+    pdf_plot_path = os.path.splitext(save_plot_path)[0] + '.pdf'
+    fig.savefig(pdf_plot_path, dpi=300, bbox_inches='tight')
+    print(f"Saved Figure 2 -> {pdf_plot_path}")
+    plt.close(fig)
 
 
 # ---------------------------------------------------------------------------
@@ -1360,6 +1468,211 @@ def plot_mse_per_target(train_ptt, val_ptt, best_epoch_num, out_path):
 
 
 # ---------------------------------------------------------------------------
+# Dataset grids: the first example of each pretraining and target dataset, before and after preprocessing
+# ---------------------------------------------------------------------------
+# The style is far_transfer's 3D scatter grid (scripts/python/make_plots.py, _build_static_2d_grid_fragment):
+# 4 pretraining columns in 2 rows, a divider, and one target column; every point of the example, coloured by height
+# with a truncated viridis.
+# - Before preprocessing (raw units), as far_transfer draws raw data (unit_ticks=False): each cell has its own range,
+#   the same on all three axes and centred on the example; unlike far_transfer, with tick labels (about 3 per axis).
+# - After preprocessing, as far_transfer draws standardized data (unit_ticks=True): the same range on every axis of
+#   every cell, with tick labels. far_transfer's range is [-2, 2], which fig2 keeps; fig1 uses [-4, 4], because the
+#   streams and the anisotropic shapes reach |x| ~ 3.5 after preprocessing (the Gaussian ellipsoid's tails go further
+#   and are not drawn).
+# Example #1 is row 0 of the processed train split, which is row 0 of the raw file (the split keeps the file order)
+# and, for CAMELS-SAM and Quijote, the first simulation of CosmoBench's raw train file.
+_PSCRATCH = os.environ.get("PSCRATCH", "/pscratch/sd/m/mpettee")
+COSMO_DATA_ROOT = os.environ.get("COSMO_DATA_ROOT", os.path.join(_PSCRATCH, "far_transfer", "processed"))
+COSMO_RAW_ROOT = os.environ.get("COSMO_RAW_ROOT", os.path.join(_PSCRATCH, "far_transfer", "raw"))
+_RAW_STREAMS = os.path.join(REPO_ROOT, "data/raw/streams")
+
+# far_transfer's font (scripts/python/utils.py, pyplot()): Computer Modern without LaTeX. Applied only while a grid
+# is drawn, so this module still sets no global style.
+DATASET_GRID_RC = {"font.family": "cmr10", "mathtext.fontset": "cm", "axes.formatter.use_mathtext": True}
+
+
+def _shape(column, label):
+    """A cell of a pretraining dataset: its processed train split and its raw file, data/raw/<column>/<column>_10000.h5."""
+    return (label, os.path.join(REPO_ROOT, "data/processed/shapes", f"{column}_10000", "streams/train/train_streams.hdf5"),
+            (os.path.join(REPO_ROOT, "data/raw", column, f"{column}_10000.h5"), "Cartesian_data"))
+
+
+# Each cell: (label, processed HDF5, (raw HDF5, raw layout)); None leaves the cell empty. A label's second line is
+# drawn smaller. The raw layout is "Cartesian_data" (this repo's raw files) or the CosmoBench group prefix.
+DATASET_GRIDS = {
+    "fig1": dict(
+        rows=[[_shape("3d_proxy_cube", "Cube"),
+               _shape("3d_proxy_bounded_ball", "Bounded Ball"),
+               _shape("3d_proxy_gaussian_ball", "Gaussian Ball"),
+               _shape("3d_proxy_gaussian_ellipsoid", "Gaussian Ellipsoid")],
+              [_shape("3d_proxy_bounded_ellipsoid", "Bounded Ellipsoid"),
+               _shape("3d_proxy_box", "Box"),
+               None,
+               None]],
+        targets=[("Stellar Streams",
+                  os.path.join(REPO_ROOT, "data/processed/streams/prog_mass_3d_x_y_z_40/streams/train/train_streams.hdf5"),
+                  (os.path.join(_RAW_STREAMS, "prog_mass_reg_dataset_40.h5"), "Cartesian_data")),
+                 None],
+        pretrain_title="Pretraining Data", lim=4),
+    "fig2": dict(
+        rows=[[_shape("3d_proxy_random_points", "Random points"),
+               _shape("3d_proxy_gaussian_iso", "3D Gaussians\n(symmetric)"),
+               _shape("3d_proxy_gaussian_aniso", "3D Gaussians\n(asymmetric)"),
+               _shape("3d_proxy_sphere_shell", "Spherical Shells")],
+              [_shape("3d_proxy_cellular_automata", "Cellular automata"),
+               _shape("3d_proxy_lognormal", "Log-normal"),
+               _shape("3d_proxy_shapenet", "ShapeNet"),
+               _shape("3d_proxy_jetclass", "Particle Jets\n(JetClass)")]],
+        targets=[("CAMELS-SAM\n" r"($\!\sim\!\!100$ Mpc-scale structure)",
+                  os.path.join(COSMO_DATA_ROOT, "camels/train/data.h5"),
+                  (os.path.join(COSMO_RAW_ROOT, "camels-sam/top5000_galaxies_train.hdf5"), "LH")),
+                 ("Quijote\n" r"($\!\sim\!\!1$ Gpc-scale structure)",
+                  os.path.join(COSMO_DATA_ROOT, "quijote/train/data.h5"),
+                  (os.path.join(COSMO_RAW_ROOT, "quijote/top5000_halos_train.hdf5"), "BSQ"))],
+        pretrain_title="Synthetic Pretraining Data", lim=2),
+}
+
+
+# Example index (0-based) drawn for a cell, by label; every other cell draws example #1 (index 0).
+# Example #1 of the Gaussian ellipsoid is near the edge of its ranges (sigma = 28.5, 2.0, 0.11), so it looks like a
+# line. Index 5830 has the sigmas closest to the median of the train split (20.6, 3.0, 1.1). Index i of the train
+# split is index i of the raw file, so both grids draw the same example.
+EXAMPLE_INDEX = {"Gaussian Ellipsoid": 5830}
+
+
+def _first_example(cell, raw):
+    """Reads the drawn example of a cell's dataset (example #1, or the EXAMPLE_INDEX entry of its label), without zero-padding rows; None if the file is missing.
+
+    `cell`: a DATASET_GRIDS cell.
+    `raw`: read the raw file instead of the processed train split.
+    """
+    label, processed, (raw_path, layout) = cell
+    i = EXAMPLE_INDEX.get(label, 0)
+    path = raw_path if raw else processed
+    if not os.path.exists(path):
+        return None
+    with h5py.File(path, "r") as f:
+        if not raw:
+            points = f["data"][i][:, :3]
+        elif layout == "Cartesian_data":
+            points = f["Cartesian_data"][i][:, :3]
+        else:
+            # CosmoBench: one group per simulation, <layout>_<index>; the first one by index.
+            first = min(f[layout].keys(), key=lambda g: int(g.split("_")[1]))
+            g = f[layout][first]
+            points = np.stack([g["X"][:], g["Y"][:], g["Z"][:]], axis=1)
+    return points[~(points == 0).all(axis=1)]
+
+
+def make_dataset_grid(name, output_path, raw=False):
+    """Draws the 3D scatter grid of DATASET_GRIDS[name] in far_transfer's font (DATASET_GRID_RC); see _draw_dataset_grid."""
+    with plt.rc_context(DATASET_GRID_RC):
+        _draw_dataset_grid(name, output_path, raw)
+
+
+def _draw_dataset_grid(name, output_path, raw=False):
+    """Draws the 3D scatter grid of DATASET_GRIDS[name] and saves it as output_path and a .pdf next to it.
+
+    Returns nothing. After preprocessing, prints how many points of each cell fall outside the figure's [-lim, lim]
+    box (they are not drawn).
+
+    `name`: 'fig1' (the stream pretraining datasets and the streams) or 'fig2' (the CosmoBench ones).
+    `output_path`: the PNG path.
+    `raw`: draw the examples before preprocessing, in raw units.
+    """
+    import matplotlib
+    from matplotlib.ticker import FuncFormatter, MaxNLocator, MultipleLocator
+    spec = DATASET_GRIDS[name]
+    rows, targets, lim = spec["rows"], spec["targets"], spec["lim"]
+    k = len(rows[0])
+    cmap = matplotlib.colors.LinearSegmentedColormap.from_list(
+        "viridis_capped", matplotlib.colormaps["viridis"](np.linspace(0.15, 0.85, 256)))
+    width_ratios = [3] * k + [0.25, 3]
+    # far_transfer's layout for a grid with tick labels: taller, with more row space, so the top row's tick labels
+    # do not overlap the bottom row's titles.
+    fig = plt.figure(figsize=(15.6 * sum(width_ratios) / 15.25, 7.3))
+    gs = fig.add_gridspec(2, k + 2, width_ratios=width_ratios, wspace=0.12, hspace=0.06, top=0.86,
+                          left=0.045, right=0.99, bottom=0.04)
+    axes = [[fig.add_subplot(gs[row, col if col < k else col + 1], projection="3d") for col in range(k + 1)]
+            for row in range(2)]
+
+    def plot_cell(ax, cell):
+        if cell is None:
+            ax.set_axis_off()
+            return
+        label = cell[0]
+        points = _first_example(cell, raw)
+        if points is None:
+            ax.text2D(0.5, 0.5, "pending", ha="center", va="center", transform=ax.transAxes)
+        else:
+            # far_transfer's axis convention: the plot's vertical axis is column 1, and column 2 is negated.
+            x, y, z = points[:, 0], -points[:, 2], points[:, 1]
+            if raw:
+                ax.scatter(x, y, z, c=z, cmap=cmap, s=4, alpha=0.95, linewidths=0)
+                # The same range on every axis, centred per axis, so the cube box shows the example's real anisotropy.
+                half_range = max(np.ptp(x), np.ptp(y), np.ptp(z)) / 2
+                for coord, set_lim in ((x, ax.set_xlim), (y, ax.set_ylim), (z, ax.set_zlim)):
+                    mid = (coord.max() + coord.min()) / 2
+                    set_lim(mid - half_range, mid + half_range)
+                print(f"  {label.splitlines()[0]}: {len(points)} points")
+            else:
+                ax.scatter(x, y, z, c=z, cmap=cmap, s=4, alpha=0.95, linewidths=0, axlim_clip=True)
+                for set_lim in (ax.set_xlim, ax.set_ylim, ax.set_zlim):
+                    set_lim(-lim, lim)
+                n_out = int((np.abs(points) > lim).any(axis=1).sum())
+                print(f"  {label.splitlines()[0]}: {len(points)} points, {n_out} outside the box")
+        if "\n" in label:
+            main, sub = label.split("\n", 1)
+            ax.text2D(0.5, 1.12, main, fontsize=20, ha="center", va="top", transform=ax.transAxes)
+            ax.text2D(0.5, 0.99, sub, fontsize=15, ha="center", va="top", transform=ax.transAxes)
+        else:
+            ax.text2D(0.5, 1.12, label, fontsize=20, ha="center", va="top", transform=ax.transAxes)
+        # Tick labels as in far_transfer's unit_ticks grid. The plot's y is -(data z), so its tick labels are negated.
+        # Raw units differ between datasets, so each raw cell gets about 3 ticks of its own.
+        for axis, sign in ((ax.xaxis, 1), (ax.yaxis, -1), (ax.zaxis, 1)):
+            axis.set_major_locator(MaxNLocator(3) if raw else MultipleLocator(lim // 2))
+            axis.set_major_formatter(FuncFormatter(lambda v, _, s=sign: f"{s * v + 0:g}"))
+            axis.set_tick_params(labelsize=9, pad=-2)
+        ax.view_init(elev=18, azim=35)
+        ax.set_box_aspect((1, 1, 1))
+        for axis in (ax.xaxis, ax.yaxis, ax.zaxis):
+            axis._axinfo["grid"].update(color="#ddd", linewidth=0.4)
+            axis.pane.set_alpha(0)
+
+    for row, cells in enumerate(rows):
+        for col, cell in enumerate(cells):
+            plot_cell(axes[row][col], cell)
+        plot_cell(axes[row][k], targets[row])
+
+    fig.canvas.draw()
+    # Divider between the pretraining columns and the target column, in the thin gap column.
+    gap = gs[:, k].get_position(fig)
+    bottom = gs[1, k].get_position(fig).y0
+    fig.add_artist(Line2D([(gap.x0 + gap.x1) / 2] * 2, [bottom, 0.99], color="#999", linewidth=1.0,
+                          transform=fig.transFigure))
+    pretrain_box = gs[:, 0:k].get_position(fig)
+    target_box = gs[:, k + 1].get_position(fig)
+    fig.text((pretrain_box.x0 + pretrain_box.x1) / 2, 0.97, spec["pretrain_title"], ha="center", va="top", fontsize=25)
+    fig.text((target_box.x0 + target_box.x1) / 2, 0.97, "Target Data", ha="center", va="top", fontsize=25)
+
+    os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
+    # far_transfer's fig_to_img and save_pdf: white background, tight bounding box, PNG at dpi 200.
+    fig.savefig(output_path, dpi=200, facecolor="white", bbox_inches="tight")
+    fig.savefig(os.path.splitext(output_path)[0] + ".pdf", format="pdf", facecolor="white", bbox_inches="tight")
+    plt.close(fig)
+    print(f"Saved {output_path} and its .pdf")
+
+
+def run_datasets(args):
+    """Runs the `datasets` subcommand: draws each requested figure's dataset grid, before (<name>_datasets_raw.png)
+    and after (<name>_datasets.png) preprocessing."""
+    for name in args.figures:
+        for raw, suffix in ((True, "_raw"), (False, "")):
+            print(f"Dataset grid {name}, {'before' if raw else 'after'} preprocessing:")
+            make_dataset_grid(name, os.path.join(args.output_dir, f"{name}_datasets{suffix}.png"), raw=raw)
+
+
+# ---------------------------------------------------------------------------
 # Command line
 # ---------------------------------------------------------------------------
 
@@ -1401,9 +1714,17 @@ def main():
                          choices=['xy', 'xz', 'yz', 'all'],
                          help="Which projection planes to show (default: xy xz yz). Use 'all' for all three.")
 
+    datasets = sub.add_parser('datasets', help="Draw the 3D scatter grids of example #1 of each dataset, before and after preprocessing",
+                              description=_draw_dataset_grid.__doc__)
+    datasets.add_argument('--figures', nargs='+', choices=list(DATASET_GRIDS), default=list(DATASET_GRIDS),
+                          help="fig1: the stream pretraining datasets and the streams; fig2: the CosmoBench ones")
+    datasets.add_argument('--output_dir', default=os.path.join(REPO_ROOT, 'figures'))
+
     args = parser.parse_args()
     if args.command == 'gallery':
         run_gallery(args)
+    elif args.command == 'datasets':
+        run_datasets(args)
     else:
         run_streams(args)
 

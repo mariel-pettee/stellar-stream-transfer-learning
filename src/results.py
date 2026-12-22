@@ -1,10 +1,11 @@
 """Collects the shared-test results of the runs into the paper's outputs: the CSV, Figure 1, the appendix R^2 table and the residual figures.
 
 build_table is the entry point of reproduce_paper_results/reproduce_main_figure.ipynb. The figures are drawn by plotting.py.
-The command line has two subcommands:
+The command line has three subcommands:
 
     python src/results.py print SIZE:MODEL[:RUNS] ...   # the R^2 of runs in the terminal, or --table for the appendix table
     python src/results.py fig1                          # Figure 1 of the reproduction, from the runs in runs/
+    python src/results.py fig2                          # Figure 2 of the reproduction (CosmoBench), from the runs in runs/
 """
 import argparse
 import itertools
@@ -206,15 +207,23 @@ TABLE_MODELS = (
 )
 _VAL_SELECTED_FOLDERS = {base.lower() + VAL_SELECTED_SUFFIX.lower() for base in LR_SWEEPS}
 
+def _sweep_models(base):
+    """Gives every lr of one sweep as (folder, display name): ('deepsets', 'DeepSets'), ('deepsets_lr1e-4', 'DeepSets_lr1e-4'), ..."""
+    sweep = LR_SWEEPS[base]
+    return [(base.lower(), base) if lr == sweep["default_lr"] else (f"{base.lower()}_lr{lr}", f"{base}_lr{lr}")
+            for lr in sweep["lrs"]]
+
+
 # `fig1`: the models of Figure 1 of the reproduction, as (folder, display name).
-# DeepSets runs only at lr 1e-2, the paper's val-selected lr at N = 24.
-# OmniLearned from scratch runs only at lr 5e-5, its default and the paper's val-selected lr at N = 24.
+# DeepSets and OmniLearned from scratch run at every lr of their sweep; the figure shows the val-selected lr (select_sweep_lr).
+# Only the PCA proxy of the paper (lambda1) is listed.
 FIG1_MODELS = (
     [(folder, display) for folder, display, _ in _EIGENVALUE_REGRESSION]
-    + [("deepsets_lr1e-2", "DeepSets_lr1e-2"), ("omnilearned_scratch", "OmniLearned_Scratch")]
-    + [(folder, display) for folder, display, _ in _PHYSICS_MODELS + _GEOMETRIC_PROXIES + _PCA_PROXIES]
+    + _sweep_models("DeepSets") + _sweep_models("OmniLearned_Scratch")
+    + [(folder, display) for folder, display, _ in _PHYSICS_MODELS + _GEOMETRIC_PROXIES + _PCA_PROXIES[:1]]
 )
-FIG1_SEEDS = range(3)
+# The paper's seeds: 10 at N = 24 and 60, 3 at N = 180 and 600.
+FIG1_SEEDS = FIGURE_RUNS
 
 
 # ---------------------------------------------------------------------------
@@ -547,7 +556,7 @@ def requested_sweeps(model_list, task):
     return requested
 
 
-def select_sweep_lr(plot_rows, n_required, requested):
+def select_sweep_lr(plot_rows, n_required, requested, partial_default=False):
     """Picks the point the figure shows for each lr-swept model (LR_SWEEPS) at each dataset size.
 
     The rule; a model asked for at one lr only is not a sweep and keeps its own row:
@@ -564,6 +573,7 @@ def select_sweep_lr(plot_rows, n_required, requested):
     `plot_rows`: summarize_model's plot rows of every model.
     `n_required`: the number of seeds a model needs to count as complete: an int, or a {Dataset: int} dict when sizes have different seed counts.
     `requested`: the lrs asked for, from requested_sweeps.
+    `partial_default`: if the sweep is unfinished, use the default lr even if it has only some of its seeds (for a figure that fills in as runs finish).
     """
     def _req(ds):
         return n_required[ds] if isinstance(n_required, dict) else n_required
@@ -597,10 +607,11 @@ def select_sweep_lr(plot_rows, n_required, requested):
         unfinished = ", ".join(f"{sweep_lr(n)} has {seeds[n]}/{req} seeds"
                                for n in names if (ds, n) not in complete)
         default = next((n for n in names if _is_default_lr(n, base)), None)
-        if default is not None and (ds, default) in complete:
+        if default is not None and ((ds, default) in complete or (partial_default and seeds[default] > 0)):
             fallback_rows.append({**rows[(ds, default)], "Model": f"{ds}+{val_name}",
                                   "Model_Name": val_name, "Selected_LR": sweep_lr(default)})
-            status[(ds, base)] = ("default", f"DEFAULT lr {sweep_lr(default)}, since the sweep is unfinished ({unfinished})")
+            status[(ds, base)] = ("default", f"DEFAULT lr {sweep_lr(default)} ({seeds[default]}/{req} seeds), "
+                                             f"since the sweep is unfinished ({unfinished})")
         else:
             status[(ds, base)] = ("missing", f"not shown: the sweep is unfinished ({unfinished}) and the default lr is not complete")
     return selected, val_rows, fallback_rows, status
@@ -853,7 +864,7 @@ def _residual_panels(model_list, residual_models, residual_sizes, scatter_models
 
 def build_table(model_list, repo_root, epochs, indices, r2_reference_var, save_csv=None, save_scatter=None, save_latex=None, return_table_frames=False, test_csv_name="results/loss_history.csv", r2_ymin=0.0, error_column=None, combine_errors=False, task=DEFAULT_TASK,
                 save_residual=None, save_log_residual=None, residual_models=(), residual_sizes=(40, 100), residual_bins=9,
-                figure_sizes=None):
+                figure_sizes=None, partial_sweeps=False):
     """Builds the CSV, the main figure, the appendix table and optionally the residual figure from a list of models; the notebook's entry point.
 
     Returns df_out, the CSV table (empty if no run has a result); with return_table_frames, (df_out, table_df, best_mask).
@@ -872,6 +883,7 @@ def build_table(model_list, repo_root, epochs, indices, r2_reference_var, save_c
     `residual_models`: the two residual figures' models, by display name, in legend order; a swept model by its base name, e.g. 'OmniLearned_Scratch', takes the lr the main figure shows.
     `residual_sizes`: their dataset sizes, one panel each, top to bottom.
     `residual_bins`: their number of equal-width true-mass bins.
+    `partial_sweeps`: passed to select_sweep_lr as partial_default.
     `figure_sizes`: the dataset sizes of the main figure's columns, e.g. [40, 100, 300, 1000]; a size without results stays an empty column. None draws only the sizes with results.
     """
     if (save_residual or save_log_residual) and not residual_models:
@@ -924,7 +936,8 @@ def build_table(model_list, repo_root, epochs, indices, r2_reference_var, save_c
 
     # lr sweeps: the table lists every lr, the figure one point per size (select_sweep_lr).
     requested = requested_sweeps(model_list, task)
-    selected_lr, val_selected_rows, fallback_rows, sweep_status = select_sweep_lr(plot_rows, n_required, requested)
+    selected_lr, val_selected_rows, fallback_rows, sweep_status = select_sweep_lr(plot_rows, n_required, requested,
+                                                                                       partial_default=partial_sweeps)
     report_sweep_selection(sweep_status)
     swept = {key for key, names in requested.items() if len(names) > 1}
 
@@ -980,7 +993,8 @@ PRINT_DESCRIPTION = """Prints the shared-test R^2 of each run, plus an "R2 ± to
 
 MODEL is the on-disk folder name; RUNS defaults to the figure's runs at that SIZE (FIGURE_RUNS: 0-9 at 40 and 100, 0-2 at 300 and 1000; 0 for eigenvalue_regression and average).
 Each run needs its shared-test evaluation and bootstrap; a missing file is an error, not a skipped run.
---task picks the runs (prog_mass_ or subhalo_<target_columns>_<size>/) and that task's reproduce_paper_results/<task>_labels_10000_test.npy.
+--task picks the runs (prog_mass_ or subhalo_<target_columns>_<size>/).
+R^2 = 1 - MSE / Var(y_test), with Var(y_test) from the true targets that the runs store with their shared-test predictions, as in `fig1`.
 --compact prints only the summary, one line per model (N = training streams, 3/5 of SIZE; readable model names), with the same numbers.
 --sort_r2 then orders each N's lines by mean R2, highest first, instead of the command order.
 
@@ -1197,12 +1211,18 @@ def run_print(args, parser):
     if args.sort_r2 and not args.compact:
         parser.error("--sort_r2 needs --compact")
 
-    labels_npy = REPO_ROOT / "reproduce_paper_results" / f"{args.task}_labels_{EVAL_DATASET_SIZE}_test.npy"
-    var = compute_test_label_variance_from_labels(str(labels_npy))
+    # Var(y_test) comes from the true targets the runs store with their shared-test predictions, as in `fig1`.
+    # The label file reproduce_paper_results/<task>_labels_10000_test.npy holds the test targets of the paper's
+    # dataset, from before the SMHM fix, so it fits the paper's runs (the notebook) but not the runs in runs/.
     if args.table:
+        model_list = [(args.target_columns, size, folder, folder) for size in PAPER_SIZES
+                      for folder, _ in TABLE_MODELS if folder not in _VAL_SELECTED_FOLDERS]
+        var = test_label_variance(model_list, FIGURE_RUNS, args.task)
         print_table(args.target_columns, var, args.task)
         return
     specs = [parse_spec(s) for s in args.specs]
+    var = test_label_variance([(args.target_columns, size, model, model) for size, model, _ in specs],
+                              sorted({r for _, _, runs in specs for r in runs}), args.task)
     if args.compact:
         width = max(len(display_name(model)) for _, model, _ in specs)
         rows = [(size, *report(args.target_columns, size, model, runs, var, args.task, compact_width=width))
@@ -1235,7 +1255,7 @@ FIG1_DESCRIPTION = """Makes Figure 1 of the paper (arXiv 2611.36663) from the ru
 
 It uses the same code and layout as reproduce_paper_results/reproduce_main_figure.ipynb, which draws the paper's figure from paper_runs.tar.gz, with three differences:
 - The R^2 reference variance Var(y_test) comes from the true targets (pid) that the runs store with their shared-test predictions, not from a label file, because the SMHM fix changed the 10k dataset. Every run must have the same test targets.
-- Each model has 3 seeds at every size (the paper has 10 at N = 24 and 60).
+- Unfinished models are drawn from the seeds that exist. An unfinished lr sweep is drawn at its default lr; the printed summary says which.
 - All four columns are always drawn; a size without runs stays an empty column.
 A model without results is left out of the figure, with a warning, so the figure fills in as runs finish.
 
@@ -1245,19 +1265,20 @@ Needs LaTeX on PATH (module load texlive/2024).
 """
 
 
-def test_label_variance(model_list, seeds):
+def test_label_variance(model_list, seeds, task=DEFAULT_TASK):
     """Computes Var(y_test), the R^2 denominator, from the true targets (pid) that the runs store with their shared-test predictions, in raw units.
 
     Returns the variance as a float. Raises FileNotFoundError if no run has predictions yet, and ValueError if two runs have different test targets.
 
     `model_list`: (target_columns, dataset_size, folder, display name) tuples, as for build_table.
-    `seeds`: the run indices to look in.
+    `seeds`: the run indices to look in, or a {dataset_size: indices} dict.
+    `task`: 'prog_mass' or 'subhalo', the experiment folder prefix.
     """
     reference, reference_path = None, None
     for target_columns, size, folder, _ in model_list:
-        stats_path = get_target_stats_path(REPO_ROOT, target_columns, size)
-        for seed in seeds:
-            run_dir = get_run_dir(REPO_ROOT, target_columns, size, folder, seed)
+        stats_path = get_target_stats_path(REPO_ROOT, target_columns, size, task)
+        for seed in (seeds[size] if isinstance(seeds, dict) else seeds):
+            run_dir = get_run_dir(REPO_ROOT, target_columns, size, folder, seed, task)
             loaded = load_predictions(run_dir, EVAL_DATASET_SIZE, stats_path)
             if loaded is None:
                 continue
@@ -1292,11 +1313,105 @@ def run_fig1(args):
         error_column="Test_Loss_Bootstrap_Std",
         combine_errors=True,
         figure_sizes=list(PAPER_SIZES),
+        partial_sweeps=True,
     )
 
 
+# ---------------------------------------------------------------------------
+# `fig2`: Figure 2 of the reproduction (Omega_m test R^2 on CosmoBench)
+# ---------------------------------------------------------------------------
+
+FIG2_DESCRIPTION = """Makes Figure 2 of the paper (arXiv 2611.36663) from the CosmoBench runs in runs/<dataset>_<N>/, under figures/.
+
+Each run's score is its results/cosmo_r2.csv (src/evaluate.py cosmo-r2); the figure uses the row of --target:
+Omega_m (Figure 2 of the paper, figures/fig2.png) or sigma_8 (Figure 7, appendix F, figures/fig2_sigma8.png).
+A point is the mean R^2 over the seeds that exist. The total uncertainty is the standard error of the mean over seeds
+and the mean bootstrap std, added in quadrature; the band is the mean bootstrap std (as in Figure 1).
+All four columns of each panel are drawn; a size without runs stays an empty column.
+
+Needs LaTeX on PATH (module load texlive/2024).
+
+    python src/results.py fig2
+    python src/results.py fig2 --target sigma_8
+"""
+
+# (folder, label, marker, color): the paper's Figure 2 models, in legend order. The scratch model is the grey band.
+FIG2_SCRATCH = "omnilearned_scratch"
+FIG2_MODELS = [
+    (FIG2_SCRATCH, "From Scratch", "o", "0.3"),
+    ("omnilearned_jet_finetune", "OmniLearned", "s", "#dc143c"),
+    ("omnilearned_proxy_random_points_finetune", "Random points", "^", "#1f77b4"),
+    ("omnilearned_proxy_gaussian_iso_finetune", "3D Gaussians (sym.)", "^", "#ff7f0e"),
+    ("omnilearned_proxy_gaussian_aniso_finetune", "3D Gaussians (asym.)", "^", "#2ca02c"),
+    ("omnilearned_proxy_sphere_shell_finetune", "Sphere Shells", "^", "#e377c2"),
+    ("omnilearned_proxy_cellular_automata_finetune", "Cellular automata", "^", "#9467bd"),
+    ("omnilearned_proxy_lognormal_finetune", "Log-normal", "^", "#17becf"),
+    ("omnilearned_proxy_shapenet_finetune", "ShapeNet", "^", "#8c564b"),
+    ("omnilearned_proxy_jetclass_finetune", "Particle Jets", "^", "#bcbd22"),
+]
+# (dataset, panel title, the paper's four sizes, seeds per size).
+FIG2_PANELS = [
+    ("camels", "CAMELS-SAM Galaxies", (48, 100, 300, 600)),
+    ("quijote", "Quijote Halos", (48, 100, 1000, 19651)),
+]
+FIG2_SEEDS = {48: range(10), 100: range(10)}  # the paper: 10 seeds at N = 48 and 100, 3 at the larger sizes
+# --target: (y-axis label, default output). The labels use the paper's notation.
+FIG2_TARGETS = {
+    "Omega_m": (r"$\Omega_m$ R$^2$", "figures/fig2.png"),
+    "sigma_8": (r"$\sigma_8$ R$^2$", "figures/fig2_sigma8.png"),
+}
+
+
+def cosmo_summary(dataset, size, folder, seeds, target):
+    """Aggregates the test R^2 of one target (Omega_m or sigma_8) of one CosmoBench model at one size.
+
+    Returns a dict with r2 (mean over seeds), total, stat and n, or None if no run has a cosmo_r2.csv.
+    """
+    r2, boot = [], []
+    for seed in seeds:
+        csv = REPO_ROOT / "runs" / f"{dataset}_{size}" / folder / f"run_{seed}" / "results" / "cosmo_r2.csv"
+        if not csv.exists():
+            continue
+        row = pd.read_csv(csv).set_index("Target").loc[target]
+        r2.append(float(row["R2"]))
+        boot.append(float(row["R2_Bootstrap_Std"]))
+    if not r2:
+        return None
+    stat = float(np.mean(boot))
+    sem = float(np.std(r2, ddof=1) / np.sqrt(len(r2))) if len(r2) > 1 else 0.0
+    return {"r2": float(np.mean(r2)), "total": float(np.hypot(sem, stat)), "stat": stat, "n": len(r2)}
+
+
+def run_fig2(args):
+    """Writes Figure 2 of the reproduction, as PNG and PDF, and prints its numbers.
+
+    Returns nothing.
+
+    `args`: the parsed `fig2` command line.
+    """
+    panels = []
+    for dataset, title, sizes in FIG2_PANELS:
+        rows, columns = [], []
+        for size in sizes:
+            n_max = None
+            for folder, label, _, _ in FIG2_MODELS:
+                s = cosmo_summary(dataset, size, folder, FIG2_SEEDS.get(size, range(3)), args.target)
+                if s is None:
+                    continue
+                rows.append({"N": size, "model": folder, **s})
+                n_max = max(n_max or 0, s["n"])
+                print(f"{args.target} {dataset:8s} N={size:<6d} {label:22s} R2 = {s['r2']:.3f} ± {s['total']:.3f} ({s['stat']:.3f})  n={s['n']}")
+            columns.append((size, n_max))
+        panels.append((title, columns, rows))
+    labels = {folder: label for folder, label, _, _ in FIG2_MODELS}
+    styles = [(folder, marker, color) for folder, _, marker, color in FIG2_MODELS]
+    ylabel, default_output = FIG2_TARGETS[args.target]
+    output = args.output or REPO_ROOT / default_output
+    plotting.generate_cosmo_plot(panels, str(output), styles, FIG2_SCRATCH, labels.get, ylabel)
+
+
 def main():
-    """Parses the command line and runs the `print` or `fig1` subcommand.
+    """Parses the command line and runs the `print`, `fig1` or `fig2` subcommand.
 
     Returns nothing.
     """
@@ -1319,11 +1434,16 @@ def main():
     p_fig1.add_argument("--output", type=Path, default=REPO_ROOT / "figures/fig1.png",
                         help="PNG path; the PDF goes next to it (default: %(default)s)")
 
+    p_fig2 = sub.add_parser("fig2", description=FIG2_DESCRIPTION, formatter_class=argparse.RawDescriptionHelpFormatter,
+                            help="Draw Figure 2 of the reproduction (CosmoBench) from runs/")
+    p_fig2.add_argument("--target", choices=list(FIG2_TARGETS), default="Omega_m",
+                        help="The cosmological parameter to plot (default: %(default)s)")
+    p_fig2.add_argument("--output", type=Path, default=None,
+                        help="PNG path; the PDF goes next to it (default: figures/fig2.png for Omega_m, "
+                             "figures/fig2_sigma8.png for sigma_8)")
+
     args = parser.parse_args()
-    if args.command == "print":
-        run_print(args, p_print)
-    else:
-        run_fig1(args)
+    {"print": lambda a: run_print(a, p_print), "fig1": run_fig1, "fig2": run_fig2}[args.command](args)
 
 
 if __name__ == "__main__":

@@ -13,13 +13,16 @@
 #   bash scripts/generate_data.sh streams   simulate the streams with GALA, one
 #                                           128-CPU job per size, into
 #                                           data/raw/streams/<task>_reg_dataset_<N>.h5
-#   bash scripts/generate_data.sh shapes    draw the six geometry proxies (no job;
-#                                           a few minutes) into
-#                                           data/raw/3d_proxy_<shape>/3d_proxy_<shape>_10000.h5
+#   bash scripts/generate_data.sh shapes    draw the six geometry proxies and the
+#                                           eight CosmoBench pretraining datasets (no job)
+#                                           into data/raw/3d_proxy_<shape>/3d_proxy_<shape>_10000.h5;
+#                                           jetclass and shapenet download their source
+#                                           files into data/raw/downloads/ first
 #
 # An existing output file is kept; FORCE=1 makes it again.
 #
-# Env: TASK (prog_mass | subhalo), DATASET_SIZES (streams; default
+# Env: SHAPES (shapes; default all, e.g. SHAPES="lognormal jetclass"),
+# TASK (prog_mass | subhalo), DATASET_SIZES (streams; default
 # "40 100 300 1000 10000"), LOCAL=1 (simulate in this shell instead of
 # submitting), SBATCH_QOS, SBATCH_TIME, DRY_RUN.
 
@@ -72,7 +75,8 @@ case "${1:-}" in
         ;;
     shapes)
         activate_env
-        for proxy in "${geometry_proxies[@]}"; do
+        list_or_default shapes SHAPES "${geometry_proxies[@]}" "${cosmo_proxies[@]}"
+        for proxy in "${shapes[@]}"; do
             column="$(proxy_column "${proxy}")"
             out="${REPO_ROOT}/data/raw/${column}/${column}_10000.h5"
             if [[ -f "${out}" && -z "${FORCE:-}" ]]; then
